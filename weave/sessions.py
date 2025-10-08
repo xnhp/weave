@@ -1,0 +1,242 @@
+"""Session discovery and manipulation utilities for the Weave TUI."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from typing import Iterable, Iterator, List, Optional
+import uuid
+
+SESSIONS_ROOT = Path.home() / ".codex" / "sessions"
+
+
+@dataclass(slots=True)
+class SessionMeta:
+  """Basic metadata about a Codex session."""
+
+  id: str
+  path: Path
+  started_at: datetime
+  updated_at: datetime
+  originator: Optional[str]
+  cwd: Optional[Path]
+  instructions: Optional[str]
+  message_count: int
+  file_size: int
+
+
+@dataclass(slots=True)
+class SessionItem:
+  """Single entry inside a Codex session."""
+
+  index: int
+  timestamp: Optional[datetime]
+  type: str
+  role: Optional[str]
+  summary: str
+  raw_payload: dict
+  raw_line: str
+
+
+@dataclass(slots=True)
+class Session:
+  """Full session including all items."""
+
+  meta: SessionMeta
+  items: List[SessionItem]
+
+
+def _parse_timestamp(value: Optional[str]) -> Optional[datetime]:
+  if not value:
+    return None
+  try:
+    if value.endswith("Z"):
+      value = value[:-1] + "+00:00"
+    return datetime.fromisoformat(value)
+  except ValueError:
+    return None
+
+
+def discover_sessions(root: Path = SESSIONS_ROOT) -> List[SessionMeta]:
+  """Return metadata for all session files below ``root`` sorted by recency."""
+  if not root.exists():
+    return []
+
+  candidates: List[SessionMeta] = []
+  for path in root.rglob("*.jsonl"):
+    try:
+      meta = read_session_meta(path)
+    except (OSError, ValueError, json.JSONDecodeError):
+      continue
+    candidates.append(meta)
+
+  candidates.sort(key=lambda meta: meta.updated_at, reverse=True)
+  return candidates
+
+
+def read_session_meta(path: Path) -> SessionMeta:
+  """Read metadata for a single session file."""
+  with path.open("r", encoding="utf-8") as handle:
+    first_line = handle.readline()
+    if not first_line:
+      raise ValueError(f"session file {path} is empty")
+    first_entry = json.loads(first_line)
+    payload = (
+      first_entry.get("payload", {})
+      if isinstance(first_entry, dict)
+      else {}
+    )
+    session_id = str(payload.get("id") or path.stem.split("-")[-1])
+    started_at = _parse_timestamp(payload.get("timestamp")) or _parse_timestamp(
+      first_entry.get("timestamp")
+    ) or datetime.fromtimestamp(path.stat().st_ctime, tz=timezone.utc)
+
+    # Count remaining lines cheaply.
+    message_count = 0
+    for _ in handle:
+      message_count += 1
+
+  stat = path.stat()
+  updated_at = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+  cwd_raw = payload.get("cwd")
+  cwd_value = cwd_raw if isinstance(cwd_raw, str) else None
+
+  return SessionMeta(
+    id=session_id,
+    path=path,
+    started_at=started_at,
+    updated_at=updated_at,
+    originator=payload.get("originator"),
+    cwd=Path(cwd_value) if cwd_value else None,
+    instructions=payload.get("instructions"),
+    message_count=message_count,
+    file_size=stat.st_size,
+  )
+
+
+def load_session(path: Path) -> Session:
+  """Load an entire session file."""
+  meta = read_session_meta(path)
+  items: List[SessionItem] = []
+  with path.open("r", encoding="utf-8") as handle:
+    for index, line in enumerate(handle):
+      if not line.strip():
+        continue
+      entry = json.loads(line)
+      if entry.get("type") == "session_meta":
+        continue
+      payload = entry.get("payload", {})
+      role = payload.get("role") if isinstance(payload, dict) else None
+      timestamp = _parse_timestamp(entry.get("timestamp"))
+      summary = _summarize_payload(payload)
+      items.append(
+        SessionItem(
+          index=index,
+          timestamp=timestamp,
+          type=str(entry.get("type")),
+          role=role,
+          summary=summary,
+          raw_payload=payload,
+          raw_line=line.rstrip("\n"),
+        )
+      )
+
+  return Session(meta=meta, items=items)
+
+
+def _summarize_payload(payload: dict) -> str:
+  """Return a short textual summary for display purposes."""
+  if not isinstance(payload, dict):
+    return ""
+
+  text_parts: List[str] = []
+  content = payload.get("content")
+  if isinstance(content, list):
+    for item in content:
+      if isinstance(item, dict) and item.get("type") == "input_text":
+        text = item.get("text")
+        if text:
+          text_parts.append(str(text))
+      elif isinstance(item, dict) and item.get("type") == "output_text":
+        text = item.get("text")
+        if text:
+          text_parts.append(str(text))
+  elif isinstance(content, str):
+    text_parts.append(content)
+
+  if text_parts:
+    preview = " ".join(text_parts).splitlines()
+    return preview[0][:120]
+
+  name = payload.get("name")
+  if name:
+    return str(name)
+
+  return ""
+
+
+def delete_session(path: Path) -> None:
+  """Remove a session file from disk."""
+  path.unlink()
+
+
+def branch_session(
+  meta: SessionMeta,
+  *,
+  root: Path = SESSIONS_ROOT,
+  max_line_index: Optional[int] = None,
+) -> SessionMeta:
+  """Duplicate a session file assigning a new identifier.
+
+  Args:
+    meta: Source session metadata.
+    root: Root directory for sessions.
+    max_line_index: Optional file line index (inclusive) to copy up to.
+      ``None`` copies the entire file.
+  """
+  new_id = str(uuid.uuid4())
+  now = datetime.now(tz=timezone.utc)
+  timestamp_str = now.strftime("%Y-%m-%dT%H-%M-%S")
+  rel_path = Path(str(now.year), f"{now.month:02d}", f"{now.day:02d}")
+  new_name = f"rollout-{timestamp_str}-{new_id}.jsonl"
+  target_path = root / rel_path / new_name
+  target_path.parent.mkdir(parents=True, exist_ok=True)
+
+  with meta.path.open("r", encoding="utf-8") as source, target_path.open(
+    "w", encoding="utf-8"
+  ) as target:
+    for line_number, line in enumerate(source):
+      if max_line_index is not None and line_number > max_line_index:
+        break
+      if line_number == 0:
+        entry = json.loads(line)
+        payload = entry.get("payload", {}) if isinstance(entry, dict) else {}
+        if isinstance(entry, dict):
+          entry["timestamp"] = now.isoformat()
+        if isinstance(payload, dict):
+          payload["timestamp"] = now.isoformat()
+          payload["id"] = new_id
+        entry["payload"] = payload
+        target.write(json.dumps(entry, ensure_ascii=False) + "\n")
+      else:
+        target.write(line)
+
+  return read_session_meta(target_path)
+
+
+def append_items(path: Path, items: Iterable[SessionItem]) -> None:
+  """Append JSONL entries to a session file."""
+  with path.open("a", encoding="utf-8") as handle:
+    for item in items:
+      handle.write(item.raw_line + "\n")
+
+  path.touch()
+
+
+def iter_session_lines(path: Path) -> Iterator[str]:
+  """Yield raw lines from a session file."""
+  with path.open("r", encoding="utf-8") as handle:
+    for line in handle:
+      yield line.rstrip("\n")

@@ -1,0 +1,101 @@
+
+
+# Weave
+
+An application for managing `codex` conversations, a.k.a. _sessions_.
+
+## Usage
+
+- Run `weave` to start the TUI.
+- Left panel lists discovered sessions.
+- Right panel shows messages for the selected session.
+- Key bindings:
+  - `F5`: reload sessions from disk.
+  - `r`: resume the selected session via `codex resume <id>`.
+  - `d`: delete the selected session file.
+  - `b`: branch the selected session into a full copy.
+  - `Ctrl+B`: branch the selected session into a new copy up to the highlighted
+    message.
+  - `Ctrl+E`: open the description editor overlay for the selected session.
+  - `P`: pin the selected session (stored in `~/.weave/pinned.json`).
+  - `U`: unpin the selected session.
+  - `y`: copy the highlighted message into a shared buffer.
+  - `p`: append the buffered message to the active session.
+
+## Background
+
+`codex` is a TUI to interact with OpenAI LLMs. It can be launched with the
+`codex` command, and specific sessions can be entered directly with
+`codex resume <session-id>`. `codex` saves and reads sessions in JSON files
+to/from disk.
+
+## Main features
+
+- Manage, find, continue conversations
+- Branch off existing conversations
+- Copy items between conversations
+
+
+### Manage, find, continue sessions
+
+- Auto-discover where codex stores sessions:
+  - `~/.codex/sessions`
+- Simple UI to list sessions ordered by recency with pinned entries highlighted
+- Action to delete a session (removes the file from disk)
+- Ability to launch `codex resume <session-id>` for the highlighted session and
+  return to Weave after quitting codex
+- Pinned sessions surface at the top of the session list (data stored outside
+  the Codex session files)
+- Display session descriptions (first line) alongside each row when available
+
+
+### Branching sessions
+
+- Duplicate any existing session into a new file with a new identifier
+- Support full-session branching and branching up to the currently selected
+  entry
+- Keep the original instructions and relevant message history intact
+
+### Copy items between conversations
+
+- Allow selecting an individual message
+- Copy the message into an internal buffer (`y`)
+- Paste the buffered message into any other open session (`p`)
+
+### Session message filters
+
+- Not applicable; all conversation entries are displayed without additional
+  filtering controls
+
+### Custom metadata
+
+- Persist additional per-session metadata under `~/.weave`
+- Track pinned (boolean) sessions that render at the top of the list
+- Store an editable description per session, edited through a command palette
+  overlay and saved instantly outside the Codex data
+
+
+## Technical Basis
+
+- TUI application
+- Python
+- Using `textual` as a TUI library
+  - https://textual.textualize.io/tutorial/
+  - https://textual.textualize.io/widgets/
+  - https://textual.textualize.io/events/
+  - https://textual.textualize.io/api/
+  - https://textual.textualize.io/guide/testing/
+
+
+## Configuration
+
+- None for now
+
+
+## Code guidelines
+
+- Textual components should be small and reusable. Core UI components should
+  be usage-agnostic.
+- Components should be unit-tested
+- Main features should be tested end-to-end style using textual's `Pilot` API
+  (see links above)
