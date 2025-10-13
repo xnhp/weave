@@ -46,10 +46,10 @@ class SessionOverviewScreen(Screen[None]):
     pinned_paths = self.app.state.pinned
     for index, meta in enumerate(ordered):
       values = [
-        format_timestamp(meta.started_at),
-        format_timestamp(meta.updated_at),
-        str(meta.message_count),
         description_preview(self.app.state.get_description(meta.path)),
+        str(meta.message_count),
+        format_timestamp(meta.updated_at),
+        format_timestamp(meta.started_at),
       ]
       if str(meta.path) in pinned_paths:
         values = [pinned_markup(value) for value in values]
@@ -103,7 +103,7 @@ class SessionOverviewScreen(Screen[None]):
         if str(path) in self.app.state.pinned:
           text = pinned_markup(text)
         try:
-          table.update_cell_at((index, 3), text)
+          table.update_cell_at((index, 0), text)
           table.refresh_row(index)
         except Exception:
           self.refresh_sessions_view()

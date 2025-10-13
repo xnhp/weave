@@ -76,7 +76,7 @@ def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
         await pilot.pause(0.1)
         table = reload_app.query_one('#session-table', DataTable)
         idx = table.get_row_index(str(first_path))
-        assert table.get_cell_at((idx, 3)) == description_preview(first_note)
+        assert table.get_cell_at((idx, 0)) == description_preview(first_note)
 
     asyncio.run(verify_reload())
   finally:
