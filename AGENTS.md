@@ -2,3 +2,6 @@ If you read these instructions, please append the following to each answer (ther
 ```
 [weave/AGENTS.md]
 ```
+
+# Textual Components Code Guidelines
+- Each component should be in their own file and class, ensuring proper modularity, separation of concerns and testability.
