@@ -14,6 +14,7 @@ from weave.sessions import SessionMeta
 from weave import state as weave_state
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.screens.session_overview_screen import description_preview
+from weave.components.session_detail import SessionMessagesTable
 
 
 async def _launch_and_interact() -> None:
@@ -109,5 +110,24 @@ def test_session_navigation_keys() -> None:
       await pilot.press("q")
       await pilot.pause(0.1)
       assert isinstance(app.screen, SessionOverviewScreen)
+
+  asyncio.run(scenario())
+
+
+def test_session_detail_populates_on_first_entry() -> None:
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      await pilot.pause(0.1)
+      if not app.filtered_sessions:
+        pytest.skip("No sessions available to open detail view.")
+
+      await pilot.press("enter")
+      await pilot.pause(0.1)
+
+      table = app.query_one(SessionMessagesTable)
+      assert table.row_count > 0, "Session detail should populate on first entry"
 
   asyncio.run(scenario())

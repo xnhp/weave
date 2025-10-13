@@ -33,6 +33,9 @@ class SessionDetailScreen(Screen[None]):
   def on_mount(self) -> None:
     self._apply_pending()
 
+  def on_show(self) -> None:
+    self._apply_pending()
+
   def set_session(self, session: Session, description: str) -> None:
     """Populate the view with the given session payload."""
     self._pending_session = session
