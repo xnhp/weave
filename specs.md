@@ -21,6 +21,10 @@ An application for managing `codex` conversations, a.k.a. _sessions_.
   - `U`: unpin the selected session.
   - `y`: copy the highlighted message into a shared buffer.
   - `p`: append the buffered message to the active session.
+  - `Enter`: open the Session Detail screen for the highlighted session.
+  - `Esc`/`q`: return from the Session Detail screen to the Session Overview
+    screen.
+  - `Ctrl+Q`: quit the application.
 
 ## Background
 
@@ -75,6 +79,24 @@ to/from disk.
   overlay and saved instantly outside the Codex data
 
 
+## Interface
+
+### Session Overview Screen
+- Displayed after starting the application
+- Lists all available sessions
+- Select a session and press `RETURN`: Move to the Session Detail screen.
+  - The highlighted session is shown in detail.
+  - The previously selected session remains focused when returning from the
+    detail screen.
+
+### Session Detail Screen
+This screen has three components:
+1. Session details, containing session metadata, including the description.
+2. Message list
+3. Message detail view
+ - Press `Esc` or `q` to return to the Session Overview screen.
+
+
 ## Technical Basis
 
 - TUI application
@@ -91,11 +113,3 @@ to/from disk.
 
 - None for now
 
-
-## Code guidelines
-
-- Textual components should be small and reusable. Core UI components should
-  be usage-agnostic.
-- Components should be unit-tested
-- Main features should be tested end-to-end style using textual's `Pilot` API
-  (see links above)

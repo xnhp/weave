@@ -5,17 +5,23 @@ from __future__ import annotations
 import asyncio
 
 from pathlib import Path
-from textual.widgets import DataTable, TextArea
+from textual.widgets import DataTable
 
 from weave.app import WeaveApp
+import pytest
+
 from weave.sessions import SessionMeta
 from weave import state as weave_state
+from weave.screens import SessionDetailScreen, SessionOverviewScreen
+from weave.screens.session_overview_screen import description_preview
 
 
 async def _launch_and_interact() -> None:
   app = WeaveApp()
   async with app.run_test() as pilot:
     await pilot.pause(0.2)
+    await app.action_reload_sessions(select_first=True)
+    await pilot.pause(0.1)
     table = app.query_one("#session-table", DataTable)
     assert table.row_count == len(app.filtered_sessions)
     if table.row_count:
@@ -25,10 +31,10 @@ async def _launch_and_interact() -> None:
     if app.filtered_sessions:
       pinned_path = str(app.filtered_sessions[0].path)
       app._state.pinned = {pinned_path}
-      app._render_table()
-      await pilot.pause(0.1)
-      assert app._display_sessions
-      assert app._display_sessions[0].path == app.filtered_sessions[0].path
+      await app.action_reload_sessions(select_first=True)
+      table = app.query_one("#session-table", DataTable)
+      assert table.row_count
+      assert table.get_row_index(pinned_path) == 0
 
 
 def test_app_initialises_and_handles_filter_input() -> None:
@@ -53,7 +59,7 @@ def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
 
         first_meta = app.filtered_sessions[0]
         app._state.set_description(first_meta.path, first_note)
-        app._render_table()
+        await app.action_reload_sessions()
         await pilot.pause(0.1)
 
         return first_meta.path
@@ -66,11 +72,42 @@ def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
     async def verify_reload() -> None:
       async with reload_app.run_test() as pilot:
         await pilot.pause(0.2)
+        await reload_app.action_reload_sessions(select_first=True)
+        await pilot.pause(0.1)
         table = reload_app.query_one('#session-table', DataTable)
         idx = table.get_row_index(str(first_path))
-        assert table.get_cell_at((idx, 3)) == reload_app._description_preview(first_note)
+        assert table.get_cell_at((idx, 3)) == description_preview(first_note)
 
     asyncio.run(verify_reload())
   finally:
     weave_state.PINNED_FILE = original_file
     weave_state.WEAVE_HOME = original_home
+
+
+def test_session_navigation_keys() -> None:
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      if not app.filtered_sessions:
+        pytest.skip("No sessions available to test navigation.")
+      assert isinstance(app.screen, SessionOverviewScreen)
+
+      await pilot.press("enter")
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionDetailScreen)
+
+      await pilot.press("escape")
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionOverviewScreen)
+
+      await pilot.press("enter")
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionDetailScreen)
+
+      await pilot.press("q")
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionOverviewScreen)
+
+  asyncio.run(scenario())

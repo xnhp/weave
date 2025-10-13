@@ -69,6 +69,7 @@ class SessionDetail(Container):
     self._session: Optional[Session] = None
     self._row_to_item: Dict[str, SessionItem] = {}
     self._visible_row_keys: List[str] = []
+    self._description: str = ""
 
   def compose(self) -> ComposeResult:
     yield Static("Select a session to view details.", id="detail-header")
@@ -76,8 +77,9 @@ class SessionDetail(Container):
     with ScrollableContainer(id="message-detail"):
       yield Static("", id="message-content")
 
-  def show_session(self, session: Session) -> None:
+  def show_session(self, session: Session, description: str = "") -> None:
     self._session = session
+    self._description = description
     try:
       header = self.query_one("#detail-header", Static)
     except NoMatches:
@@ -86,7 +88,8 @@ class SessionDetail(Container):
       f"Session {session.meta.id}\n"
       f"Started: {format_timestamp(session.meta.started_at)}\n"
       f"Updated: {format_timestamp(session.meta.updated_at)}\n"
-      f"Messages: {len(session.items)}"
+      f"Messages: {len(session.items)}\n"
+      f"Description: {description.strip() if description.strip() else '(none)'}"
     )
     self._render_items()
 
@@ -112,6 +115,7 @@ class SessionDetail(Container):
   def clear_session(self) -> None:
     self._session = None
     self._row_to_item.clear()
+    self._description = ""
     try:
       header = self.query_one("#detail-header", Static)
     except NoMatches:
@@ -194,6 +198,23 @@ class SessionDetail(Container):
 
   def current_session(self) -> Optional[Session]:
     return self._session
+
+  def update_description(self, description: str) -> None:
+    """Refresh the header to reflect a new description for the active session."""
+    if not self._session:
+      return
+    self._description = description
+    try:
+      header = self.query_one("#detail-header", Static)
+    except NoMatches:
+      return
+    header.update(
+      f"Session {self._session.meta.id}\n"
+      f"Started: {format_timestamp(self._session.meta.started_at)}\n"
+      f"Updated: {format_timestamp(self._session.meta.updated_at)}\n"
+      f"Messages: {len(self._session.items)}\n"
+      f"Description: {description.strip() if description.strip() else '(none)'}"
+    )
 
 
 __all__ = ["SessionDetail"]
