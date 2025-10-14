@@ -10,7 +10,6 @@ from textual.widgets import DataTable
 from weave.app import WeaveApp
 import pytest
 
-from weave.sessions import SessionMeta
 from weave import state as weave_state
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.screens.session_overview_screen import description_preview
@@ -24,13 +23,16 @@ async def _launch_and_interact() -> None:
     await app.action_reload_sessions(select_first=True)
     await pilot.pause(0.1)
     table = app.query_one("#session-table", DataTable)
-    assert table.row_count == len(app.filtered_sessions)
+    screen = app._overview_screen
+    assert screen is not None
+    assert table.row_count == len(screen.sessions)
     if table.row_count:
       first_row = table.get_row_at(0)
       assert len(first_row) == 4
 
-    if app.filtered_sessions:
-      pinned_path = str(app.filtered_sessions[0].path)
+    sessions = screen.sessions
+    if sessions:
+      pinned_path = str(sessions[0].path)
       app._state.pinned = {pinned_path}
       await app.action_reload_sessions(select_first=True)
       table = app.query_one("#session-table", DataTable)
@@ -56,9 +58,11 @@ def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
       app = WeaveApp()
       async with app.run_test() as pilot:
         await pilot.pause(0.2)
-        assert app.filtered_sessions
+        screen = app._overview_screen
+        assert screen is not None
+        assert screen.sessions
 
-        first_meta = app.filtered_sessions[0]
+        first_meta = screen.sessions[0]
         app._state.set_description(first_meta.path, first_note)
         await app.action_reload_sessions()
         await pilot.pause(0.1)
@@ -91,7 +95,9 @@ def test_session_navigation_keys() -> None:
     async with app.run_test() as pilot:
       await pilot.pause(0.2)
       await app.action_reload_sessions(select_first=True)
-      if not app.filtered_sessions:
+      screen = app._overview_screen
+      assert screen is not None
+      if not screen.sessions:
         pytest.skip("No sessions available to test navigation.")
       assert isinstance(app.screen, SessionOverviewScreen)
 
@@ -121,7 +127,9 @@ def test_session_detail_populates_on_first_entry() -> None:
       await pilot.pause(0.2)
       await app.action_reload_sessions(select_first=True)
       await pilot.pause(0.1)
-      if not app.filtered_sessions:
+      screen = app._overview_screen
+      assert screen is not None
+      if not screen.sessions:
         pytest.skip("No sessions available to open detail view.")
 
       await pilot.press("enter")

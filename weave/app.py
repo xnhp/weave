@@ -97,8 +97,6 @@ class WeaveApp(App[None]):
 
   def __init__(self) -> None:
     super().__init__()
-    self.sessions: List[SessionMeta] = []
-    self.filtered_sessions: List[SessionMeta] = []
     self._session_cache: Dict[Path, Session] = {}
     self._copy_buffer: List[SessionItem] = []
     self._state = WeaveState.load()
@@ -124,11 +122,8 @@ class WeaveApp(App[None]):
     select_first: bool = False,
     select_path: Path | None = None,
   ) -> None:
-    self.sessions = discover_sessions()
-    self._state.sync(meta.path for meta in self.sessions)
-    self.filtered_sessions = list(self.sessions)
     if self._overview_screen:
-      self._overview_screen.refresh_sessions_view(
+      self._overview_screen.reload_sessions(
         select_first=select_first, select_path=select_path
       )
 
@@ -220,7 +215,6 @@ class WeaveApp(App[None]):
       self.notify("Select a session first.", severity="warning")
       return
     new_meta = branch_session(session.meta)
-    self.sessions.insert(0, new_meta)
     self.notify(f"Branched session {session.meta.id} -> {new_meta.id}.")
     await self.action_reload_sessions(select_path=new_meta.path)
 
@@ -238,7 +232,6 @@ class WeaveApp(App[None]):
     new_meta = branch_session(
       session.meta, max_line_index=selected_item.index
     )
-    self.sessions.insert(0, new_meta)
     self.notify(
       f"Branched (partial) {session.meta.id} -> {new_meta.id}.",
       severity="information",
@@ -301,19 +294,11 @@ class WeaveApp(App[None]):
     self._session_cache.pop(session.meta.path, None)
     updated = load_session(session.meta.path)
     self._session_cache[session.meta.path] = updated
-    self._update_session_meta(updated.meta)
+    await self.action_reload_sessions(select_path=updated.meta.path)
     if self._detail_screen:
       description = self._state.get_description(updated.meta.path)
       self._detail_screen.set_session(updated, description)
     self.notify("Item appended to session.")
-
-  def _update_session_meta(self, updated_meta: SessionMeta) -> None:
-    for index, meta in enumerate(self.sessions):
-      if meta.path == updated_meta.path:
-        self.sessions[index] = updated_meta
-        break
-    if self._overview_screen:
-      self._overview_screen.refresh_sessions_view()
 
   async def action_pin_session(self) -> None:
     if not self._ensure_detail_screen():

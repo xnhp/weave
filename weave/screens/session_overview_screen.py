@@ -13,7 +13,7 @@ from textual.widgets import DataTable, Footer
 
 from ..components import SessionTable
 from ..formatting import format_timestamp
-from ..sessions import SessionMeta
+from ..sessions import SessionMeta, discover_sessions
 
 
 class SessionOverviewScreen(Screen[None]):
@@ -21,6 +21,7 @@ class SessionOverviewScreen(Screen[None]):
 
   def __init__(self) -> None:
     super().__init__()
+    self._sessions: List[SessionMeta] = []
     self.filtered_sessions: List[SessionMeta] = []
     self._display_sessions: List[SessionMeta] = []
 
@@ -31,6 +32,15 @@ class SessionOverviewScreen(Screen[None]):
   def on_show(self) -> None:
     self.focus_table()
 
+  def reload_sessions(
+    self, *, select_first: bool = False, select_path: Path | None = None
+  ) -> None:
+    self._sessions = discover_sessions()
+    self.app.state.sync(meta.path for meta in self._sessions)
+    self.refresh_sessions_view(
+      select_first=select_first, select_path=select_path
+    )
+
   def refresh_sessions_view(
     self, *, select_first: bool = False, select_path: Path | None = None
   ) -> None:
@@ -38,7 +48,7 @@ class SessionOverviewScreen(Screen[None]):
       return
     table = self.query_one(SessionTable)
     table.clear()
-    self.filtered_sessions = list(self.app.sessions)
+    self.filtered_sessions = list(self._sessions)
     ordered = prioritize_sessions(
       self.filtered_sessions, self.app.state.pinned
     )
@@ -120,6 +130,10 @@ class SessionOverviewScreen(Screen[None]):
     if event.key == "enter":
       await self.app.action_open_detail()
       event.stop()
+
+  @property
+  def sessions(self) -> List[SessionMeta]:
+    return list(self._sessions)
 
 
 def description_preview(text: str, limit: int = 60) -> str:
