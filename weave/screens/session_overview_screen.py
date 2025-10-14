@@ -51,20 +51,20 @@ class SessionOverviewScreen(Screen[None]):
     table = self.query_one(SessionTable)
     table.clear()
     self.filtered_sessions = list(self._sessions)
-    ordered = prioritize_sessions(
+    ordered = self.prioritize_sessions(
       self.filtered_sessions, self.app.state.pinned
     )
     self._display_sessions = ordered
     pinned_paths = self.app.state.pinned
     for index, meta in enumerate(ordered):
       values = [
-        description_preview(self.app.state.get_description(meta.path)),
+        self.description_preview(self.app.state.get_description(meta.path)),
         str(meta.message_count),
         format_timestamp(meta.updated_at),
         format_timestamp(meta.started_at),
       ]
       if str(meta.path) in pinned_paths:
-        values = [pinned_markup(value) for value in values]
+        values = [self.pinned_markup(value) for value in values]
       table.add_row(*values, key=str(meta.path))
       if select_path and meta.path == select_path:
         table.cursor_coordinate = (index, 0)
@@ -106,14 +106,14 @@ class SessionOverviewScreen(Screen[None]):
     if not self.is_mounted:
       return False
     table = self.query_one(SessionTable)
-    ordered = self._display_sessions or prioritize_sessions(
+    ordered = self._display_sessions or self.prioritize_sessions(
       self.filtered_sessions, self.app.state.pinned
     )
     for index, meta in enumerate(ordered):
       if meta.path == path:
-        text = description_preview(self.app.state.get_description(path))
+        text = self.description_preview(self.app.state.get_description(path))
         if str(path) in self.app.state.pinned:
-          text = pinned_markup(text)
+          text = self.pinned_markup(text)
         try:
           table.update_cell_at((index, 0), text)
           table.refresh_row(index)
@@ -137,31 +137,31 @@ class SessionOverviewScreen(Screen[None]):
   def sessions(self) -> List[SessionMeta]:
     return list(self._sessions)
 
+  @staticmethod
+  def description_preview(text: str, limit: int = 60) -> str:
+    stripped = text.strip()
+    if not stripped:
+      return ""
+    first_line = stripped.splitlines()[0]
+    if len(first_line) <= limit:
+      return first_line
+    return first_line[: max(limit - 1, 1)] + "…"
 
-def description_preview(text: str, limit: int = 60) -> str:
-  stripped = text.strip()
-  if not stripped:
-    return ""
-  first_line = stripped.splitlines()[0]
-  if len(first_line) <= limit:
-    return first_line
-  return first_line[: max(limit - 1, 1)] + "…"
+  @staticmethod
+  def pinned_markup(value: str) -> str:
+    content = value if value else " "
+    return f"[bold #f5e0dc]{content}[/]"
 
-
-def pinned_markup(value: str) -> str:
-  content = value if value else " "
-  return f"[bold #f5e0dc]{content}[/]"
-
-
-def prioritize_sessions(
-  sessions: List[SessionMeta], pinned_paths: Iterable[str]
-) -> List[SessionMeta]:
-  pinned_set = set(pinned_paths)
-  return sorted(
-    sessions,
-    key=lambda meta: (
-      0 if str(meta.path) in pinned_set else 1,
-      -meta.updated_at.timestamp(),
-      meta.id,
-    ),
-  )
+  @staticmethod
+  def prioritize_sessions(
+    sessions: List[SessionMeta], pinned_paths: Iterable[str]
+  ) -> List[SessionMeta]:
+    pinned_set = set(pinned_paths)
+    return sorted(
+      sessions,
+      key=lambda meta: (
+        0 if str(meta.path) in pinned_set else 1,
+        -meta.updated_at.timestamp(),
+        meta.id,
+      ),
+    )
