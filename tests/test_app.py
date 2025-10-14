@@ -7,7 +7,7 @@ import asyncio
 from pathlib import Path
 from textual.widgets import DataTable
 
-from weave.app import WeaveApp
+from weave.app import ReloadCommandProvider, WeaveApp
 import pytest
 
 from weave import state as weave_state
@@ -156,5 +156,21 @@ def test_command_palette_invocation() -> None:
         screen.__class__.__name__ == "CommandPalette"
         for screen in app.screen_stack
       ), "Command palette should appear when pressing Ctrl+P"
+
+  asyncio.run(scenario())
+
+
+def test_command_palette_includes_reload() -> None:
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.1)
+      provider = ReloadCommandProvider(app.screen)
+      hits = [
+        hit async for hit in provider.discover()
+      ]
+      assert any(
+        hit.text == ReloadCommandProvider.COMMAND_TITLE for hit in hits
+      ), "Reload command should be discoverable in the command palette"
 
   asyncio.run(scenario())

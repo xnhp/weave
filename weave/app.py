@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 
 from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
+from textual.command import DiscoveryHit, Hit, Hits, Provider
 
 from .components import DescriptionOverlay
 from .sessions import (
@@ -24,6 +25,30 @@ from .sessions import (
 )
 from .state import WeaveState
 from .screens import SessionDetailScreen, SessionOverviewScreen
+
+
+class ReloadCommandProvider(Provider):
+  """Command palette provider that exposes a reload command."""
+
+  COMMAND_TITLE = "Reload sessions"
+  COMMAND_HELP = "Reload the list of Codex sessions from disk."
+
+  async def discover(self) -> Hits:
+    yield DiscoveryHit(
+      self.COMMAND_TITLE,
+      self.app.action_reload_sessions,
+      help=self.COMMAND_HELP,
+    )
+
+  async def search(self, query: str) -> Hits:
+    matcher = self.matcher(query)
+    if (score := matcher.match(self.COMMAND_TITLE)) > 0:
+      yield Hit(
+        score,
+        matcher.highlight(self.COMMAND_TITLE),
+        self.app.action_reload_sessions,
+        help=self.COMMAND_HELP,
+      )
 
 
 class WeaveApp(App[None]):
@@ -94,6 +119,8 @@ class WeaveApp(App[None]):
     Binding("P", "pin_session", "Pin"),
     Binding("U", "unpin_session", "Unpin"),
   ]
+
+  COMMANDS = App.COMMANDS | {ReloadCommandProvider}
 
   def __init__(self) -> None:
     super().__init__()
@@ -332,5 +359,7 @@ class WeaveApp(App[None]):
       self.notify(missing_message, severity="warning")
       return None
     return session
+
+
 
 __all__ = ["WeaveApp"]
