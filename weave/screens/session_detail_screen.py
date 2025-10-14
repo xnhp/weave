@@ -7,7 +7,7 @@ from typing import Optional
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Footer
+from textual.widgets import Footer, Header
 
 from ..components import SessionDetail
 from ..sessions import Session
@@ -29,6 +29,7 @@ class SessionDetailScreen(Screen[None]):
     self._current_description: str = ""
 
   def compose(self) -> ComposeResult:
+    yield Header(show_clock=True)
     yield SessionDetail(id="detail-panel")
     yield Footer()
 

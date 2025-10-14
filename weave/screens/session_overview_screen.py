@@ -9,7 +9,7 @@ from textual.app import ComposeResult
 from textual.events import Key
 from textual.css.query import NoMatches
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer
+from textual.widgets import DataTable, Footer, Header
 
 from ..components import SessionTable
 from ..formatting import format_timestamp
@@ -26,6 +26,7 @@ class SessionOverviewScreen(Screen[None]):
     self._display_sessions: List[SessionMeta] = []
 
   def compose(self) -> ComposeResult:
+    yield Header(show_clock=True)
     yield SessionTable(id="session-table")
     yield Footer()
 
@@ -164,10 +165,18 @@ class SessionOverviewScreen(Screen[None]):
   def format_cwd(meta: SessionMeta) -> str:
     if not meta.cwd:
       return ""
-    try:
-      return str(meta.cwd)
-    except Exception:
-      return ""
+    parts = list(meta.cwd.parts)
+    if meta.cwd.is_absolute():
+      # leave leading slash as is
+      prefix = parts[:1]
+      remainder = parts[1:]
+    else:
+      prefix = []
+      remainder = parts
+
+    abbreviated = [component[:1] if idx < len(remainder) - 1 else component for idx, component in enumerate(remainder)]
+    reconstructed = prefix + abbreviated
+    return Path(*reconstructed).as_posix()
 
   @staticmethod
   def prioritize_sessions(

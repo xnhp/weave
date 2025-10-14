@@ -29,27 +29,24 @@ async def _launch_and_interact() -> None:
     if table.row_count:
       first_row = table.get_row_at(0)
       assert len(first_row) == 5
+      assert "/" in first_row[1] or first_row[1] == ""
 
     sessions = screen.sessions
     if sessions:
       pinned_path = str(sessions[0].path)
       app._state.pinned = {pinned_path}
       await app.action_reload_sessions(select_first=True)
-      table = app.query_one("#session-table", DataTable)
+      table = await _wait_for_table(app, pilot)
       assert table.row_count
       assert table.get_row_index(pinned_path) == 0
 
 
 async def _wait_for_table(app: WeaveApp, pilot) -> DataTable:
-  screen = app._overview_screen
-  assert screen is not None
   for _ in range(40):
-    if screen.is_mounted:
-      try:
-        return screen.query_one(SessionTable)
-      except NoMatches:
-        pass
-    await pilot.pause(0.05)
+    try:
+      return app.query_one(SessionTable)
+    except NoMatches:
+      await pilot.pause(0.05)
   raise AssertionError("Session table did not mount")
 
 
