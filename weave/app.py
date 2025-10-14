@@ -163,11 +163,8 @@ class WeaveApp(App[None]):
     return self._detail_screen.get_selected_item()
 
   async def action_resume_session(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session()
     if not session:
-      self.notify("Select a session first.", severity="warning")
       return
     self.notify(f"Starting codex resume {session.meta.id}...")
     try:
@@ -194,11 +191,8 @@ class WeaveApp(App[None]):
       return await asyncio.to_thread(run)
 
   async def action_delete_session(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session()
     if not session:
-      self.notify("Select a session first.", severity="warning")
       return
     delete_session(session.meta.path)
     self.notify(f"Deleted session {session.meta.id}.", severity="error")
@@ -208,22 +202,16 @@ class WeaveApp(App[None]):
       self._detail_screen.clear()
 
   async def action_branch_session(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session()
     if not session:
-      self.notify("Select a session first.", severity="warning")
       return
     new_meta = branch_session(session.meta)
     self.notify(f"Branched session {session.meta.id} -> {new_meta.id}.")
     await self.action_reload_sessions(select_path=new_meta.path)
 
   async def action_branch_to_selection(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session()
     if not session:
-      self.notify("Select a session first.", severity="warning")
       return
     selected_item = self._get_selected_item()
     if not selected_item:
@@ -239,11 +227,8 @@ class WeaveApp(App[None]):
     await self.action_reload_sessions(select_path=new_meta.path)
 
   async def action_edit_description(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session()
     if not session:
-      self.notify("Select a session first.", severity="warning")
       return
     self.push_screen(
       DescriptionOverlay(
@@ -267,11 +252,8 @@ class WeaveApp(App[None]):
       self._detail_screen.update_description(text)
 
   async def action_copy_item(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session(missing_message="Open a session to copy items.")
     if not session:
-      self.notify("Open a session to copy items.", severity="warning")
       return
     item = self._get_selected_item()
     if not item:
@@ -281,11 +263,8 @@ class WeaveApp(App[None]):
     self.notify("Item copied to buffer.")
 
   async def action_paste_item(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session(missing_message="Open a session before pasting.")
     if not session:
-      self.notify("Open a session before pasting.", severity="warning")
       return
     if not self._copy_buffer:
       self.notify("Copy an item first.", severity="warning")
@@ -301,11 +280,8 @@ class WeaveApp(App[None]):
     self.notify("Item appended to session.")
 
   async def action_pin_session(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session(missing_message="Select a session before pinning.")
     if not session:
-      self.notify("Select a session before pinning.", severity="warning")
       return
     if self._state.is_pinned(session.meta.path):
       self.notify("Session already pinned.")
@@ -316,11 +292,8 @@ class WeaveApp(App[None]):
       self._overview_screen.refresh_sessions_view()
 
   async def action_unpin_session(self) -> None:
-    if not self._ensure_detail_screen():
-      return
-    session = self.get_active_session()
+    session = self._require_session(missing_message="Select a session before unpinning.")
     if not session:
-      self.notify("Select a session before unpinning.", severity="warning")
       return
     if not self._state.is_pinned(session.meta.path):
       self.notify("Session is not pinned.")
@@ -349,10 +322,19 @@ class WeaveApp(App[None]):
   async def action_quit_app(self) -> None:
     self.exit()
 
-  def _ensure_detail_screen(self) -> bool:
-    if not isinstance(self.screen, SessionDetailScreen):
+  def _require_session(
+    self,
+    *,
+    missing_message: str = "Select a session first.",
+    require_detail: bool = True,
+  ) -> Optional[Session]:
+    if require_detail and not isinstance(self.screen, SessionDetailScreen):
       self.notify("Open the session detail view first.", severity="warning")
-      return False
-    return True
+      return None
+    session = self.get_active_session()
+    if not session:
+      self.notify(missing_message, severity="warning")
+      return None
+    return session
 
 __all__ = ["WeaveApp"]
