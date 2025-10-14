@@ -84,13 +84,7 @@ class SessionDetail(Container):
       header = self.query_one("#detail-header", Static)
     except NoMatches:
       return
-    header.update(
-      f"Session {session.meta.id}\n"
-      f"Started: {format_timestamp(session.meta.started_at)}\n"
-      f"Updated: {format_timestamp(session.meta.updated_at)}\n"
-      f"Messages: {len(session.items)}\n"
-      f"Description: {description.strip() if description.strip() else '(none)'}"
-    )
+    header.update(self._format_header(session, description))
     self._render_items()
 
   def _update_message_detail(self, item: SessionItem) -> None:
@@ -208,12 +202,19 @@ class SessionDetail(Container):
       header = self.query_one("#detail-header", Static)
     except NoMatches:
       return
-    header.update(
-      f"Session {self._session.meta.id}\n"
-      f"Started: {format_timestamp(self._session.meta.started_at)}\n"
-      f"Updated: {format_timestamp(self._session.meta.updated_at)}\n"
-      f"Messages: {len(self._session.items)}\n"
-      f"Description: {description.strip() if description.strip() else '(none)'}"
+    header.update(self._format_header(self._session, description))
+
+  @staticmethod
+  def _format_header(session: Session, description: str) -> str:
+    clean_description = description.strip()
+    if not clean_description:
+      clean_description = "(none)"
+    return (
+      f"Session {session.meta.id}\n"
+      f"Started: {format_timestamp(session.meta.started_at)}\n"
+      f"Updated: {format_timestamp(session.meta.updated_at)}\n"
+      f"Messages: {len(session.items)}\n"
+      f"Description: {clean_description}"
     )
 
 
