@@ -93,7 +93,6 @@ class WeaveApp(App[None]):
     Binding("p", "paste_item", "Paste Item"),
     Binding("P", "pin_session", "Pin"),
     Binding("U", "unpin_session", "Unpin"),
-    Binding("F5", "reload_sessions", "Reload"),
   ]
 
   def __init__(self) -> None:
