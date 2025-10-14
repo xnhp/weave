@@ -141,3 +141,20 @@ def test_session_detail_populates_on_first_entry() -> None:
       assert table.row_count > 0, "Session detail should populate on first entry"
 
   asyncio.run(scenario())
+
+
+def test_command_palette_invocation() -> None:
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      await pilot.pause(0.1)
+      await pilot.press("ctrl+p")
+      await pilot.pause(0.1)
+      assert any(
+        screen.__class__.__name__ == "CommandPalette"
+        for screen in app.screen_stack
+      ), "Command palette should appear when pressing Ctrl+P"
+
+  asyncio.run(scenario())

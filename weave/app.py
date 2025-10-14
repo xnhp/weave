@@ -82,6 +82,7 @@ class WeaveApp(App[None]):
   BINDINGS = [
     Binding("q", "back_or_quit", "Back"),
     Binding("ctrl+q", "quit_app", "Quit"),
+    Binding("ctrl+p", "command_palette", "Command Palette"),
     Binding("enter", "open_detail", "Open Detail"),
     Binding("r", "resume_session", "Resume"),
     Binding("d", "delete_session", "Delete"),
