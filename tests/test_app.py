@@ -6,6 +6,7 @@ import asyncio
 
 from pathlib import Path
 from textual.widgets import DataTable
+from textual.css.query import NoMatches
 
 from weave.app import ReloadCommandProvider, WeaveApp
 import pytest
@@ -13,6 +14,7 @@ import pytest
 from weave import state as weave_state
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.components.session_detail import SessionMessagesTable
+from weave.components.session_table import SessionTable
 
 
 async def _launch_and_interact() -> None:
@@ -20,14 +22,13 @@ async def _launch_and_interact() -> None:
   async with app.run_test() as pilot:
     await pilot.pause(0.2)
     await app.action_reload_sessions(select_first=True)
-    await pilot.pause(0.1)
-    table = app.query_one("#session-table", DataTable)
+    table = await _wait_for_table(app, pilot)
     screen = app._overview_screen
     assert screen is not None
     assert table.row_count == len(screen.sessions)
     if table.row_count:
       first_row = table.get_row_at(0)
-      assert len(first_row) == 4
+      assert len(first_row) == 5
 
     sessions = screen.sessions
     if sessions:
@@ -37,6 +38,19 @@ async def _launch_and_interact() -> None:
       table = app.query_one("#session-table", DataTable)
       assert table.row_count
       assert table.get_row_index(pinned_path) == 0
+
+
+async def _wait_for_table(app: WeaveApp, pilot) -> DataTable:
+  screen = app._overview_screen
+  assert screen is not None
+  for _ in range(40):
+    if screen.is_mounted:
+      try:
+        return screen.query_one(SessionTable)
+      except NoMatches:
+        pass
+    await pilot.pause(0.05)
+  raise AssertionError("Session table did not mount")
 
 
 def test_app_initialises_and_handles_filter_input() -> None:
@@ -77,8 +91,7 @@ def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
       async with reload_app.run_test() as pilot:
         await pilot.pause(0.2)
         await reload_app.action_reload_sessions(select_first=True)
-        await pilot.pause(0.1)
-        table = reload_app.query_one('#session-table', DataTable)
+        table = await _wait_for_table(reload_app, pilot)
         idx = table.get_row_index(str(first_path))
         assert (
           table.get_cell_at((idx, 0))

@@ -209,11 +209,17 @@ class SessionDetail(Container):
     clean_description = description.strip()
     if not clean_description:
       clean_description = "(none)"
+    cwd_text = ""
+    if session.meta.cwd:
+      cwd_text = str(session.meta.cwd)
+    else:
+      cwd_text = "(unknown)"
     return (
       f"Session {session.meta.id}\n"
       f"Started: {format_timestamp(session.meta.started_at)}\n"
       f"Updated: {format_timestamp(session.meta.updated_at)}\n"
       f"Messages: {len(session.items)}\n"
+      f"CWD: {cwd_text}\n"
       f"Description: {clean_description}"
     )
 

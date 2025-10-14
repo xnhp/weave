@@ -40,7 +40,8 @@ class SessionOverviewScreen(Screen[None]):
     self.refresh_sessions_view(
       select_first=select_first, select_path=select_path
     )
-    if self.app.screen is self:
+    stack = self.app.screen_stack
+    if stack and stack[-1] is self:
       self.focus_table()
 
   def refresh_sessions_view(
@@ -48,7 +49,10 @@ class SessionOverviewScreen(Screen[None]):
   ) -> None:
     if not self.is_mounted:
       return
-    table = self.query_one(SessionTable)
+    try:
+      table = self.query_one(SessionTable)
+    except NoMatches:
+      return
     table.clear()
     self.filtered_sessions = list(self._sessions)
     ordered = self.prioritize_sessions(
@@ -59,6 +63,7 @@ class SessionOverviewScreen(Screen[None]):
     for index, meta in enumerate(ordered):
       values = [
         self.description_preview(self.app.state.get_description(meta.path)),
+        self.format_cwd(meta),
         str(meta.message_count),
         format_timestamp(meta.updated_at),
         format_timestamp(meta.started_at),
@@ -105,7 +110,10 @@ class SessionOverviewScreen(Screen[None]):
   def update_description_cell(self, path: Path) -> bool:
     if not self.is_mounted:
       return False
-    table = self.query_one(SessionTable)
+    try:
+      table = self.query_one(SessionTable)
+    except NoMatches:
+      return False
     ordered = self._display_sessions or self.prioritize_sessions(
       self.filtered_sessions, self.app.state.pinned
     )
@@ -151,6 +159,15 @@ class SessionOverviewScreen(Screen[None]):
   def pinned_markup(value: str) -> str:
     content = value if value else " "
     return f"[bold #f5e0dc]{content}[/]"
+
+  @staticmethod
+  def format_cwd(meta: SessionMeta) -> str:
+    if not meta.cwd:
+      return ""
+    try:
+      return str(meta.cwd)
+    except Exception:
+      return ""
 
   @staticmethod
   def prioritize_sessions(
