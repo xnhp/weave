@@ -110,8 +110,6 @@ class WeaveApp(App[None]):
     self.install_screen(self._detail_screen, "detail")
     await self.push_screen("overview")
     await self.action_reload_sessions(select_first=True)
-    if isinstance(self.screen, SessionOverviewScreen):
-      self._overview_screen.focus_table()
 
   @property
   def state(self) -> WeaveState:
@@ -310,8 +308,6 @@ class WeaveApp(App[None]):
   async def action_back_to_overview(self) -> None:
     if isinstance(self.screen, SessionDetailScreen):
       self.pop_screen()
-      if self._overview_screen:
-        self._overview_screen.focus_table()
 
   async def action_back_or_quit(self) -> None:
     if isinstance(self.screen, SessionDetailScreen):

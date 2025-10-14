@@ -40,6 +40,8 @@ class SessionOverviewScreen(Screen[None]):
     self.refresh_sessions_view(
       select_first=select_first, select_path=select_path
     )
+    if self.app.screen is self:
+      self.focus_table()
 
   def refresh_sessions_view(
     self, *, select_first: bool = False, select_path: Path | None = None
