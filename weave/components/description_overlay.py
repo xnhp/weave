@@ -1,4 +1,4 @@
-"""Overlay screen for editing session descriptions."""
+"""Overlay screen for editing session names."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from textual.widgets import Button, Static, TextArea
 
 
 class DescriptionOverlay(Screen[None]):
-  """Modal overlay that captures and saves session descriptions."""
+  """Modal overlay that captures and saves session names."""
 
   BINDINGS = [
     Binding("escape", "dismiss", "Close"),
@@ -27,8 +27,8 @@ class DescriptionOverlay(Screen[None]):
 
   def compose(self) -> ComposeResult:
     yield Vertical(
-      Static("Edit Session Description"),
-      TextArea(self._current, id="desc-editor", soft_wrap=True),
+      Static("Edit Session Name"),
+      TextArea(self._current, id="name-editor", soft_wrap=True),
       Horizontal(
         Button("Save", id="save-btn"), Button("Cancel", id="cancel-btn")
       ),
@@ -38,7 +38,7 @@ class DescriptionOverlay(Screen[None]):
     self.dismiss()
 
   def action_save(self) -> None:
-    editor = self.query_one("#desc-editor", TextArea)
+    editor = self.query_one("#name-editor", TextArea)
     self._on_save(editor.text)
     self.dismiss()
 

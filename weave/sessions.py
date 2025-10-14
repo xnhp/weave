@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 from typing import Iterable, Iterator, List, Optional
+import tempfile
 import uuid
 
 SESSIONS_ROOT = Path.home() / ".codex" / "sessions"
@@ -18,6 +20,7 @@ class SessionMeta:
 
   id: str
   path: Path
+  name: Optional[str]
   started_at: datetime
   updated_at: datetime
   originator: Optional[str]
@@ -92,6 +95,10 @@ def read_session_meta(path: Path) -> SessionMeta:
     started_at = _parse_timestamp(payload.get("timestamp")) or _parse_timestamp(
       first_entry.get("timestamp")
     ) or datetime.fromtimestamp(path.stat().st_ctime, tz=timezone.utc)
+    raw_name = payload.get("name")
+    session_name = str(raw_name).strip() if isinstance(raw_name, str) else None
+    if session_name == "":
+      session_name = None
 
     # Count remaining lines cheaply.
     message_count = 0
@@ -106,6 +113,7 @@ def read_session_meta(path: Path) -> SessionMeta:
   return SessionMeta(
     id=session_id,
     path=path,
+    name=session_name,
     started_at=started_at,
     updated_at=updated_at,
     originator=payload.get("originator"),
@@ -233,6 +241,44 @@ def append_items(path: Path, items: Iterable[SessionItem]) -> None:
       handle.write(item.raw_line + "\n")
 
   path.touch()
+
+
+def set_session_name(path: Path, name: str) -> Optional[str]:
+  """Persist a trimmed session name into the session meta payload.
+
+  Returns the stored name or ``None`` when cleared.
+  """
+  with path.open("r", encoding="utf-8") as handle:
+    lines = handle.readlines()
+  if not lines:
+    raise ValueError(f"session file {path} is empty")
+
+  try:
+    entry = json.loads(lines[0])
+  except json.JSONDecodeError as error:
+    raise ValueError(f"session file {path} has invalid JSON") from error
+
+  payload = entry.get("payload")
+  if not isinstance(payload, dict):
+    payload = {}
+
+  trimmed = name.strip()
+  stored = trimmed if trimmed else None
+  if stored is None:
+    payload.pop("name", None)
+  else:
+    payload["name"] = stored
+
+  entry["payload"] = payload
+  lines[0] = json.dumps(entry, ensure_ascii=False) + "\n"
+
+  with tempfile.NamedTemporaryFile(
+    "w", encoding="utf-8", delete=False, dir=str(path.parent)
+  ) as handle:
+    handle.writelines(lines)
+    temp_name = handle.name
+  os.replace(temp_name, path)
+  return stored
 
 
 def iter_session_lines(path: Path) -> Iterator[str]:

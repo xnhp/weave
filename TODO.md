@@ -1,6 +1,6 @@
 
 
-- [ ] Switch to integrated "name" property: https://github.com/openai/codex/releases/tag/rust-v0.46.0
+- [x] Switch to integrated "name" property: https://github.com/openai/codex/releases/tag/rust-v0.46.0
 - [x] Let the session overview screen own its session list state to reduce coupling with `WeaveApp`.
 - [x] Simplify `SessionDetailScreen` lifecycle by relying on `on_show` and clearing pending data once applied.
 - [x] Factor session description formatting into a dedicated helper or widget to avoid duplicate strings.

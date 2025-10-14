@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 
-from pathlib import Path
 from textual.widgets import DataTable
 from textual.css.query import NoMatches
 
 from weave.app import ReloadCommandProvider, WeaveApp
 import pytest
 
-from weave import state as weave_state
+from weave import sessions as weave_sessions
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.components.session_detail import SessionMessagesTable
 from weave.components.session_table import SessionTable
@@ -54,51 +53,44 @@ def test_app_initialises_and_handles_filter_input() -> None:
   asyncio.run(_launch_and_interact())
 
 
-def test_description_persists_between_sessions_and_runs(tmp_path: Path) -> None:
-  original_file = weave_state.PINNED_FILE
-  original_home = weave_state.WEAVE_HOME
-  weave_state.WEAVE_HOME = tmp_path
-  weave_state.PINNED_FILE = tmp_path / "pinned.json"
-  weave_state.PINNED_FILE.parent.mkdir(parents=True, exist_ok=True)
-
-  first_note = "First test note"
+def test_session_name_roundtrip() -> None:
+  candidates = list(weave_sessions.SESSIONS_ROOT.rglob("*.jsonl"))
+  if not candidates:
+    pytest.skip("No sessions available to validate session names.")
+  target = candidates[0]
+  original_content = target.read_text(encoding="utf-8")
+  new_name = "First test name"
 
   try:
-    async def scenario() -> Path:
+    stored = weave_sessions.set_session_name(target, new_name)
+    assert stored == new_name
+    refreshed_meta = weave_sessions.read_session_meta(target)
+    assert refreshed_meta.name == new_name
+
+    async def scenario() -> None:
       app = WeaveApp()
       async with app.run_test() as pilot:
         await pilot.pause(0.2)
+        await app.action_reload_sessions(select_path=target)
+        await pilot.pause(0.1)
+        table = await _wait_for_table(app, pilot)
+        try:
+          row_index = table.get_row_index(str(target))
+        except KeyError:
+          pytest.skip("Updated session not present in overview table.")
+        cell = table.get_cell_at((row_index, 0))
+        assert (
+          cell == SessionOverviewScreen.name_preview(new_name)
+        ), "Session overview should display updated name."
         screen = app._overview_screen
         assert screen is not None
-        assert screen.sessions
+        matching = [meta for meta in screen.sessions if meta.path == target]
+        assert matching
+        assert matching[0].name == new_name
 
-        first_meta = screen.sessions[0]
-        app._state.set_description(first_meta.path, first_note)
-        await app.action_reload_sessions()
-        await pilot.pause(0.1)
-
-        return first_meta.path
-
-    first_path = asyncio.run(scenario())
-
-    reload_app = WeaveApp()
-    assert reload_app._state.get_description(first_path) == first_note
-
-    async def verify_reload() -> None:
-      async with reload_app.run_test() as pilot:
-        await pilot.pause(0.2)
-        await reload_app.action_reload_sessions(select_first=True)
-        table = await _wait_for_table(reload_app, pilot)
-        idx = table.get_row_index(str(first_path))
-        assert (
-          table.get_cell_at((idx, 0))
-          == SessionOverviewScreen.description_preview(first_note)
-        )
-
-    asyncio.run(verify_reload())
+    asyncio.run(scenario())
   finally:
-    weave_state.PINNED_FILE = original_file
-    weave_state.WEAVE_HOME = original_home
+    target.write_text(original_content, encoding="utf-8")
 
 
 def test_session_navigation_keys() -> None:

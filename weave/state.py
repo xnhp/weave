@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, Optional, Set
+from typing import Dict, Iterable, Set
 
 
 WEAVE_HOME = Path.home() / ".weave"
@@ -19,7 +19,9 @@ class WeaveState:
   """Holds mutable state, such as pinned sessions."""
 
   pinned: Set[str] = field(default_factory=set)
-  descriptions: Dict[str, str] = field(default_factory=dict)
+  legacy_descriptions: Dict[str, str] = field(
+    default_factory=dict, repr=False
+  )
 
   @classmethod
   def load(cls) -> "WeaveState":
@@ -35,12 +37,11 @@ class WeaveState:
       for path, value in data.get("descriptions", {}).items()
       if isinstance(path, str)
     }
-    return cls(pinned=pinned, descriptions=descriptions)
+    return cls(pinned=pinned, legacy_descriptions=descriptions)
 
   def save(self) -> None:
     payload = {
       "pinned": sorted(self.pinned),
-      "descriptions": {key: value for key, value in self.descriptions.items()},
     }
     PINNED_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
@@ -62,26 +63,21 @@ class WeaveState:
     if self.pinned.difference(known):
       self.pinned.intersection_update(known)
       changed = True
-    stale_desc = set(self.descriptions.keys()) - known
-    if stale_desc:
-      for path in stale_desc:
-        self.descriptions.pop(path, None)
-      changed = True
     if changed:
       self.save()
+    if self.legacy_descriptions:
+      stale = set(self.legacy_descriptions.keys()) - known
+      if stale:
+        for path in stale:
+          self.legacy_descriptions.pop(path, None)
 
-  def get_description(self, session_path: Path) -> str:
-    return self.descriptions.get(str(session_path), "")
-
-  def set_description(self, session_path: Path, value: str) -> None:
-    key = str(session_path)
-    if not value.strip():
-      if key in self.descriptions:
-        self.descriptions.pop(key)
-        self.save()
-      return
-    self.descriptions[key] = value
-    self.save()
+  def consume_legacy_descriptions(self) -> Dict[str, str]:
+    """Return and clear descriptions persisted before name integration."""
+    consumed = dict(self.legacy_descriptions)
+    self.legacy_descriptions.clear()
+    if consumed:
+      self.save()
+    return consumed
 
 
 __all__ = ["WeaveState", "WEAVE_HOME", "PINNED_FILE"]

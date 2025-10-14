@@ -26,7 +26,6 @@ class SessionOverviewScreen(Screen[None]):
     self._display_sessions: List[SessionMeta] = []
 
   def compose(self) -> ComposeResult:
-    yield Header(show_clock=True)
     yield SessionTable(id="session-table")
     yield Footer()
 
@@ -63,7 +62,7 @@ class SessionOverviewScreen(Screen[None]):
     pinned_paths = self.app.state.pinned
     for index, meta in enumerate(ordered):
       values = [
-        self.description_preview(self.app.state.get_description(meta.path)),
+        self.name_preview(meta.name or ""),
         self.format_cwd(meta),
         str(meta.message_count),
         format_timestamp(meta.updated_at),
@@ -108,29 +107,6 @@ class SessionOverviewScreen(Screen[None]):
         self._select_session_by_index(table, index)
         break
 
-  def update_description_cell(self, path: Path) -> bool:
-    if not self.is_mounted:
-      return False
-    try:
-      table = self.query_one(SessionTable)
-    except NoMatches:
-      return False
-    ordered = self._display_sessions or self.prioritize_sessions(
-      self.filtered_sessions, self.app.state.pinned
-    )
-    for index, meta in enumerate(ordered):
-      if meta.path == path:
-        text = self.description_preview(self.app.state.get_description(path))
-        if str(path) in self.app.state.pinned:
-          text = self.pinned_markup(text)
-        try:
-          table.update_cell_at((index, 0), text)
-          table.refresh_row(index)
-        except Exception:
-          self.refresh_sessions_view()
-        return True
-    return False
-
   def _select_session_by_index(self, table: SessionTable, index: int) -> None:
     if index < 0 or index >= len(self._display_sessions):
       return
@@ -147,7 +123,7 @@ class SessionOverviewScreen(Screen[None]):
     return list(self._sessions)
 
   @staticmethod
-  def description_preview(text: str, limit: int = 60) -> str:
+  def name_preview(text: str, limit: int = 60) -> str:
     stripped = text.strip()
     if not stripped:
       return ""

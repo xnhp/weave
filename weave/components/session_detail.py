@@ -69,7 +69,7 @@ class SessionDetail(Container):
     self._session: Optional[Session] = None
     self._row_to_item: Dict[str, SessionItem] = {}
     self._visible_row_keys: List[str] = []
-    self._description: str = ""
+    self._name: str = ""
 
   def compose(self) -> ComposeResult:
     yield Static("Select a session to view details.", id="detail-header")
@@ -77,14 +77,14 @@ class SessionDetail(Container):
     with ScrollableContainer(id="message-detail"):
       yield Static("", id="message-content")
 
-  def show_session(self, session: Session, description: str = "") -> None:
+  def show_session(self, session: Session, name: str = "") -> None:
     self._session = session
-    self._description = description
+    self._name = name
     try:
       header = self.query_one("#detail-header", Static)
     except NoMatches:
       return
-    header.update(self._format_header(session, description))
+    header.update(self._format_header(session, name))
     self._render_items()
 
   def _update_message_detail(self, item: SessionItem) -> None:
@@ -109,7 +109,7 @@ class SessionDetail(Container):
   def clear_session(self) -> None:
     self._session = None
     self._row_to_item.clear()
-    self._description = ""
+    self._name = ""
     try:
       header = self.query_one("#detail-header", Static)
     except NoMatches:
@@ -193,22 +193,22 @@ class SessionDetail(Container):
   def current_session(self) -> Optional[Session]:
     return self._session
 
-  def update_description(self, description: str) -> None:
-    """Refresh the header to reflect a new description for the active session."""
+  def update_name(self, name: str) -> None:
+    """Refresh the header to reflect a renamed active session."""
     if not self._session:
       return
-    self._description = description
+    self._name = name
     try:
       header = self.query_one("#detail-header", Static)
     except NoMatches:
       return
-    header.update(self._format_header(self._session, description))
+    header.update(self._format_header(self._session, name))
 
   @staticmethod
-  def _format_header(session: Session, description: str) -> str:
-    clean_description = description.strip()
-    if not clean_description:
-      clean_description = "(none)"
+  def _format_header(session: Session, name: str) -> str:
+    clean_name = name.strip()
+    if not clean_name:
+      clean_name = "(none)"
     cwd_text = ""
     if session.meta.cwd:
       cwd_text = str(session.meta.cwd)
@@ -220,7 +220,7 @@ class SessionDetail(Container):
       f"Updated: {format_timestamp(session.meta.updated_at)}\n"
       f"Messages: {len(session.items)}\n"
       f"CWD: {cwd_text}\n"
-      f"Description: {clean_description}"
+      f"Name: {clean_name}"
     )
 
 

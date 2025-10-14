@@ -13,3 +13,6 @@ If you read these instructions, please append the following to each answer (ther
 
 # Workflow Guidelines
 - After each whole change (e.g. new feature added), if tests run and all, make a git commit.
+
+# Tool Usage
+- You have a `context7` tool that allows you to fetch documentation for libraries, in particular the python `textual` library used in this project.

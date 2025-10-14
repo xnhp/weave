@@ -11,7 +11,7 @@ class SessionTable(DataTable):
     self.zebra_stripes = True
     self.show_header = True
     # "Session" and "Location" columns intentionally hidden for now
-    self.add_columns("Description", "CWD", "Messages", "Updated", "Started")
+    self.add_columns("Name", "CWD", "Messages", "Updated", "Started")
 
 
 __all__ = ["SessionTable"]

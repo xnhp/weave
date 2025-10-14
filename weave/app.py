@@ -22,6 +22,7 @@ from .sessions import (
   delete_session,
   discover_sessions,
   load_session,
+  set_session_name,
 )
 from .state import WeaveState
 from .screens import SessionDetailScreen, SessionOverviewScreen
@@ -113,7 +114,7 @@ class WeaveApp(App[None]):
     Binding("d", "delete_session", "Delete"),
     Binding("b", "branch_session", "Branch"),
     Binding("ctrl+b", "branch_to_selection", "Branch to selection"),
-    Binding("ctrl+e", "edit_description", "Edit description"),
+    Binding("ctrl+e", "edit_name", "Edit name"),
     Binding("y", "copy_item", "Copy Item"),
     Binding("p", "paste_item", "Paste Item"),
     Binding("P", "pin_session", "Pin"),
@@ -127,6 +128,7 @@ class WeaveApp(App[None]):
     self._session_cache: Dict[Path, Session] = {}
     self._copy_buffer: List[SessionItem] = []
     self._state = WeaveState.load()
+    self._apply_legacy_session_names()
     self._overview_screen: Optional[SessionOverviewScreen] = None
     self._detail_screen: Optional[SessionDetailScreen] = None
 
@@ -172,8 +174,7 @@ class WeaveApp(App[None]):
       self._session_cache[meta.path] = session
     if not self._detail_screen:
       return
-    description = self._state.get_description(meta.path)
-    self._detail_screen.set_session(session, description)
+    self._detail_screen.set_session(session, session.meta.name or "")
     if not isinstance(self.screen, SessionDetailScreen):
       self.push_screen("detail")
 
@@ -251,22 +252,29 @@ class WeaveApp(App[None]):
     )
     await self.action_reload_sessions(select_path=new_meta.path)
 
-  async def action_edit_description(self) -> None:
+  async def action_edit_name(self) -> None:
     session = self._require_session()
     if not session:
       return
     self.push_screen(
       DescriptionOverlay(
-        current=self._state.get_description(session.meta.path),
-        on_save=lambda text: self._save_description(session.meta.path, text),
+        current=session.meta.name or "",
+        on_save=lambda text: self._save_session_name(session.meta.path, text),
       )
     )
 
-  def _save_description(self, path: Path, text: str) -> None:
-    self._state.set_description(path, text)
+  def _save_session_name(self, path: Path, text: str) -> None:
+    if not path.exists():
+      self.notify("Session file no longer exists.", severity="error")
+      return
+    try:
+      stored = set_session_name(path, text)
+    except ValueError as error:
+      self.notify(str(error), severity="error")
+      return
+    self._session_cache.pop(path, None)
     if self._overview_screen:
-      if not self._overview_screen.update_description_cell(path):
-        self._overview_screen.refresh_sessions_view()
+      self._overview_screen.reload_sessions(select_path=path)
     active = self.get_active_session()
     if (
       self._detail_screen
@@ -274,7 +282,10 @@ class WeaveApp(App[None]):
       and active
       and active.meta.path == path
     ):
-      self._detail_screen.update_description(text)
+      refreshed = load_session(path)
+      self._session_cache[path] = refreshed
+      self._detail_screen.set_session(refreshed, stored or "")
+    self.notify("Session name saved.")
 
   async def action_copy_item(self) -> None:
     session = self._require_session(missing_message="Open a session to copy items.")
@@ -300,8 +311,7 @@ class WeaveApp(App[None]):
     self._session_cache[session.meta.path] = updated
     await self.action_reload_sessions(select_path=updated.meta.path)
     if self._detail_screen:
-      description = self._state.get_description(updated.meta.path)
-      self._detail_screen.set_session(updated, description)
+      self._detail_screen.set_session(updated, updated.meta.name or "")
     self.notify("Item appended to session.")
 
   async def action_pin_session(self) -> None:
@@ -344,6 +354,19 @@ class WeaveApp(App[None]):
 
   async def action_quit_app(self) -> None:
     self.exit()
+
+  def _apply_legacy_session_names(self) -> None:
+    legacy = self._state.consume_legacy_descriptions()
+    if not legacy:
+      return
+    for raw_path, description in legacy.items():
+      target = Path(raw_path)
+      if not target.exists():
+        continue
+      try:
+        set_session_name(target, description)
+      except ValueError:
+        continue
 
   def _require_session(
     self,

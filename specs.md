@@ -16,7 +16,7 @@ An application for managing `codex` conversations, a.k.a. _sessions_.
   - `b`: branch the selected session into a full copy.
   - `Ctrl+B`: branch the selected session into a new copy up to the highlighted
     message.
-  - `Ctrl+E`: open the description editor overlay for the selected session.
+  - `Ctrl+E`: open the session name editor overlay for the selected session.
   - `P`: pin the selected session (stored in `~/.weave/pinned.json`).
   - `U`: unpin the selected session.
   - `y`: copy the highlighted message into a shared buffer.
@@ -50,7 +50,7 @@ to/from disk.
   return to Weave after quitting codex
 - Pinned sessions surface at the top of the session list (data stored outside
   the Codex session files)
-- Display session descriptions (first line) alongside each row when available
+- Display session names (first line) alongside each row when available
 
 
 ### Branching sessions
@@ -75,8 +75,8 @@ to/from disk.
 
 - Persist additional per-session metadata under `~/.weave`
 - Track pinned (boolean) sessions that render at the top of the list
-- Store an editable description per session, edited through a command palette
-  overlay and saved instantly outside the Codex data
+- Persist custom session names inside the Codex session file metadata for
+  cross-tool visibility
 
 
 ## Interface
@@ -91,7 +91,7 @@ to/from disk.
 
 ### Session Detail Screen
 This screen has three components:
-1. Session details, containing session metadata, including the description.
+1. Session details, containing session metadata, including the session name.
 2. Message list
 3. Message detail view
  - Press `Esc` or `q` to return to the Session Overview screen.
@@ -112,4 +112,3 @@ This screen has three components:
 ## Configuration
 
 - None for now
-

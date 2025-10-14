@@ -24,30 +24,29 @@ class SessionDetailScreen(Screen[None]):
   def __init__(self) -> None:
     super().__init__()
     self._pending_session: Optional[Session] = None
-    self._pending_description: str = ""
+    self._pending_name: str = ""
     self._current_session: Optional[Session] = None
-    self._current_description: str = ""
+    self._current_name: str = ""
 
   def compose(self) -> ComposeResult:
-    yield Header(show_clock=True)
     yield SessionDetail(id="detail-panel")
     yield Footer()
 
   def on_show(self) -> None:
     if self._pending_session is not None:
-      self._show_session(self._pending_session, self._pending_description)
+      self._show_session(self._pending_session, self._pending_name)
       self._pending_session = None
-      self._pending_description = ""
+      self._pending_name = ""
 
-  def set_session(self, session: Session, description: str) -> None:
+  def set_session(self, session: Session, name: str) -> None:
     """Populate the view with the given session payload."""
     if self.is_mounted:
-      self._show_session(session, description)
+      self._show_session(session, name)
       self._pending_session = None
-      self._pending_description = ""
+      self._pending_name = ""
     else:
       self._pending_session = session
-      self._pending_description = description
+      self._pending_name = name
 
   def current_session(self) -> Optional[Session]:
     if self._current_session is not None:
@@ -60,28 +59,28 @@ class SessionDetailScreen(Screen[None]):
     view = self.query_one(SessionDetail)
     return view.get_selected_item()
 
-  def update_description(self, description: str) -> None:
+  def update_name(self, name: str) -> None:
     if self.is_mounted and self._current_session is not None:
       view = self.query_one(SessionDetail)
-      view.update_description(description)
-      self._current_description = description
+      view.update_name(name)
+      self._current_name = name
       return
-    self._pending_description = description
+    self._pending_name = name
 
   def clear(self) -> None:
     if self.is_mounted:
       view = self.query_one(SessionDetail)
       view.clear_session()
     self._pending_session = None
-    self._pending_description = ""
+    self._pending_name = ""
     self._current_session = None
-    self._current_description = ""
+    self._current_name = ""
 
   async def action_back(self) -> None:
     await self.app.action_back_to_overview()
 
-  def _show_session(self, session: Session, description: str) -> None:
+  def _show_session(self, session: Session, name: str) -> None:
     view = self.query_one(SessionDetail)
-    view.show_session(session, description)
+    view.show_session(session, name)
     self._current_session = session
-    self._current_description = description
+    self._current_name = name
