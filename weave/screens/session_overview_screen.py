@@ -117,6 +117,16 @@ class SessionOverviewScreen(Screen[None]):
     if event.key == "enter":
       await self.app.action_open_detail()
       event.stop()
+    elif event.key in ("j", "k"):
+      try:
+        table = self.query_one(SessionTable)
+      except NoMatches:
+        return
+      if event.key == "j":
+        table.action_cursor_down()
+      else:
+        table.action_cursor_up()
+      event.stop()
 
   @property
   def sessions(self) -> List[SessionMeta]:
