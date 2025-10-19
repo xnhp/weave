@@ -9,7 +9,6 @@ from textual.css.query import NoMatches
 from textual.app import ComposeResult
 from textual.widgets import DataTable, Static
 from textual.containers import Container, ScrollableContainer
-from textual.events import Key
 
 from ..formatting import format_timestamp
 from ..sessions import Session, SessionItem
@@ -130,18 +129,6 @@ class SessionDetail(Container):
     if item:
       self._update_message_detail(item)
 
-  def on_key(self, event: Key) -> None:
-    if event.key not in ("j", "k"):
-      return
-    try:
-      table = self.query_one(SessionMessagesTable)
-    except NoMatches:
-      return
-    if event.key == "j":
-      table.action_cursor_down()
-    else:
-      table.action_cursor_up()
-    event.stop()
 
   def _render_items(self, preserve_selection: bool = False) -> None:
     try:

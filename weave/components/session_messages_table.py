@@ -1,15 +1,13 @@
 """Session message table widget."""
 
-from textual.widgets import DataTable
+from .weave_table import WeaveDataTable
 
 
-class SessionMessagesTable(DataTable):
+class SessionMessagesTable(WeaveDataTable):
   """Table listing messages inside a session."""
 
   def on_mount(self) -> None:
-    self.cursor_type = "row"
-    self.zebra_stripes = True
-    self.show_header = True
+    super().on_mount()
     self.add_columns("#", "Time", "Role", "Type", "Summary")
 
 

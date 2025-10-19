@@ -1,15 +1,13 @@
 """Session list table widget."""
 
-from textual.widgets import DataTable
+from .weave_table import WeaveDataTable
 
 
-class SessionTable(DataTable):
+class SessionTable(WeaveDataTable):
   """Table listing sessions."""
 
   def on_mount(self) -> None:
-    self.cursor_type = "row"
-    self.zebra_stripes = True
-    self.show_header = True
+    super().on_mount()
     # "Session" and "Location" columns intentionally hidden for now
     self.add_columns("Name", "CWD", "Messages", "Updated", "Started")
 
