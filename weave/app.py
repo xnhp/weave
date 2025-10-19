@@ -72,6 +72,16 @@ class WeaveApp(App[None]):
     border: none;
   }
 
+  Footer .footer--key {
+    background: #313244;
+    color: #f5e0dc;
+    border: round #89b4fa;
+  }
+
+  Footer .footer--text {
+    color: #cdd6f4;
+  }
+
   Header .title, Header .clock {
     color: #cdd6f4;
   }
