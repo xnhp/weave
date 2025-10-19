@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+import os
 from pathlib import Path
+import shlex
 import subprocess
+import tempfile
 from typing import Dict, List, Optional
 
 from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
-
-from .components import DescriptionOverlay
 from .sessions import (
   Session,
   SessionItem,
@@ -114,7 +115,7 @@ class WeaveApp(App[None]):
     Binding("d", "delete_session", "Delete"),
     Binding("b", "branch_session", "Branch"),
     Binding("ctrl+b", "branch_to_selection", "Branch to selection"),
-    Binding("ctrl+e", "edit_name", "Edit name"),
+    Binding("ctrl+e", "edit_description", "Edit description"),
     Binding("y", "copy_item", "Copy Item"),
     Binding("p", "paste_item", "Paste Item"),
     Binding("P", "pin_session", "Pin"),
@@ -252,26 +253,30 @@ class WeaveApp(App[None]):
     )
     await self.action_reload_sessions(select_path=new_meta.path)
 
-  async def action_edit_name(self) -> None:
+  async def action_edit_description(self) -> None:
     session = self._require_session()
     if not session:
       return
-    self.push_screen(
-      DescriptionOverlay(
-        current=session.meta.name or "",
-        on_save=lambda text: self._save_session_name(session.meta.path, text),
-      )
-    )
+    current = session.meta.name or ""
+    edited = await self._invoke_editor(current)
+    if edited is None:
+      return
+    if edited == current:
+      self.notify("Description unchanged.")
+      return
+    stored = self._save_session_name(session.meta.path, edited)
+    if stored is not None:
+      self.notify("Description updated.", severity="information")
 
-  def _save_session_name(self, path: Path, text: str) -> None:
+  def _save_session_name(self, path: Path, text: str) -> Optional[str]:
     if not path.exists():
       self.notify("Session file no longer exists.", severity="error")
-      return
+      return None
     try:
       stored = set_session_name(path, text)
     except ValueError as error:
       self.notify(str(error), severity="error")
-      return
+      return None
     self._session_cache.pop(path, None)
     if self._overview_screen:
       self._overview_screen.reload_sessions(select_path=path)
@@ -285,7 +290,7 @@ class WeaveApp(App[None]):
       refreshed = load_session(path)
       self._session_cache[path] = refreshed
       self._detail_screen.set_session(refreshed, stored or "")
-    self.notify("Session name saved.")
+    return stored or ""
 
   async def action_copy_item(self) -> None:
     session = self._require_session(missing_message="Open a session to copy items.")
@@ -382,6 +387,55 @@ class WeaveApp(App[None]):
       self.notify(missing_message, severity="warning")
       return None
     return session
+
+  async def _invoke_editor(self, initial_text: str) -> Optional[str]:
+    editor = os.environ.get("EDITOR", "").strip() or "vi"
+    try:
+      command = shlex.split(editor)
+    except ValueError:
+      self.notify(f"Invalid EDITOR setting: {editor}", severity="error")
+      return None
+
+    with tempfile.NamedTemporaryFile(
+      "w+", delete=False, encoding="utf-8"
+    ) as tmp_file:
+      tmp_file.write(initial_text or "")
+      tmp_file.flush()
+      tmp_path = Path(tmp_file.name)
+
+    try:
+      try:
+        with self.suspend():
+          result = subprocess.call(command + [str(tmp_path)])
+      except SuspendNotSupported:
+        result = await asyncio.to_thread(
+          subprocess.call, command + [str(tmp_path)]
+        )
+    except FileNotFoundError:
+      self.notify(f"Editor command not found: {editor}", severity="error")
+      tmp_path.unlink(missing_ok=True)
+      return None
+
+    if result != 0:
+      self.notify(
+        f"Editor exited with code {result}; description not changed.",
+        severity="warning",
+      )
+      tmp_path.unlink(missing_ok=True)
+      return None
+
+    try:
+      new_text = tmp_path.read_text(encoding="utf-8")
+    except OSError as exc:
+      self.notify(
+        f"Failed to read edited description: {exc}", severity="error"
+      )
+      tmp_path.unlink(missing_ok=True)
+      return None
+    finally:
+      tmp_path.unlink(missing_ok=True)
+
+    return new_text.rstrip("\n")
 
 
 
