@@ -11,6 +11,7 @@ from weave.app import ReloadCommandProvider, SessionCommandProvider, WeaveApp
 import pytest
 
 from weave import sessions as weave_sessions
+from weave.sessions import Session
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.components.session_detail import SessionMessagesTable
 from weave.components.session_table import SessionTable
@@ -234,5 +235,27 @@ def test_session_command_provider_context():
         command.name for command in detail_provider._available_commands()
       ]
       assert "Branch to selection" in detail_names
+
+  asyncio.run(scenario())
+
+
+def test_action_delete_session_uses_command_context(monkeypatch):
+  async def scenario() -> None:
+    app = WeaveApp()
+    called: dict[str, Session] = {}
+
+    async def fake_delete(self, session):
+      called["session"] = session
+
+    monkeypatch.setattr(WeaveApp, "_delete_session", fake_delete, raising=False)
+
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      screen = app._overview_screen
+      if not screen or not screen.sessions:
+        pytest.skip("No sessions available for deletion test.")
+      await app.action_delete_session()
+      assert "session" in called
 
   asyncio.run(scenario())

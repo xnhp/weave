@@ -309,7 +309,7 @@ class WeaveApp(App[None]):
       self._overview_screen.refresh_sessions_view()
 
   async def action_resume_session(self) -> None:
-    session = self._require_session()
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._resume_session(session)
@@ -326,13 +326,13 @@ class WeaveApp(App[None]):
       return await asyncio.to_thread(run)
 
   async def action_delete_session(self) -> None:
-    session = self._require_session()
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._delete_session(session)
 
   async def action_branch_session(self) -> None:
-    session = self._require_session()
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._branch_session(session)
@@ -344,7 +344,7 @@ class WeaveApp(App[None]):
     await self._branch_to_selection(session)
 
   async def action_edit_description(self) -> None:
-    session = self._require_session()
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._edit_description(session)
@@ -401,13 +401,13 @@ class WeaveApp(App[None]):
     self.notify("Item appended to session.")
 
   async def action_pin_session(self) -> None:
-    session = self._require_session(missing_message="Select a session before pinning.")
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._pin_session(session)
 
   async def action_unpin_session(self) -> None:
-    session = self._require_session(missing_message="Select a session before unpinning.")
+    session = await self._resolve_session_for_command()
     if not session:
       return
     await self._unpin_session(session)
