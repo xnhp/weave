@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 from .sessions import Session, load_session
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
-MAX_SESSION_CHARS = 20000
+MAX_MESSAGES = 100
 
 
 @dataclass
@@ -126,7 +126,7 @@ def _format_session(session: Session) -> str:
     f"Updated: {session.meta.updated_at}",
     "Messages:",
   ]
-  for item in session.items:
+  for item in [i for i in session.items if i.role is not None][MAX_MESSAGES:]:
     payload = json.dumps(item.raw_payload, ensure_ascii=False)
     role = item.role or "unknown"
     lines.append(

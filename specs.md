@@ -107,6 +107,8 @@ This screen has three components:
   - https://textual.textualize.io/events/
   - https://textual.textualize.io/api/
   - https://textual.textualize.io/guide/testing/
+  - https://textual.textualize.io/guide/reactivity/
+  - https://textual.textualize.io/api/reactive/
 
 
 ## Configuration

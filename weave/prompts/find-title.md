@@ -1,0 +1,1 @@
+Please find a meaningful title / topic string for the following conversation. That title string will be used for listing the conversation in an overview. It should identify the main topic of the conversation. Output only the title and nothing else, even if otherwise instructed previously. Do not use any markdown formatting.
