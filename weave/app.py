@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 from typing import Dict, List, Optional
 
+from functools import partial
+
 from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
@@ -26,6 +28,7 @@ from .sessions import (
   set_session_name,
 )
 from .state import WeaveState
+from . import session_commands
 from .screens import SessionDetailScreen, SessionOverviewScreen
 
 
@@ -47,10 +50,40 @@ class ReloadCommandProvider(Provider):
     if (score := matcher.match(self.COMMAND_TITLE)) > 0:
       yield Hit(
         score,
-        matcher.highlight(self.COMMAND_TITLE),
-        self.app.action_reload_sessions,
-        help=self.COMMAND_HELP,
+      matcher.highlight(self.COMMAND_TITLE),
+      self.app.action_reload_sessions,
+      help=self.COMMAND_HELP,
+    )
+
+
+class SessionCommandProvider(Provider):
+  """Command palette provider exposing session-specific commands."""
+
+  async def discover(self) -> Hits:
+    for command in self._available_commands():
+      yield DiscoveryHit(
+        command.name,
+        partial(self._dispatch_command, command),
+        help=command.description,
       )
+
+  async def search(self, query: str) -> Hits:
+    matcher = self.matcher(query)
+    for command in self._available_commands():
+      score = matcher.match(command.name)
+      if score > 0:
+        yield Hit(
+          score,
+          matcher.highlight(command.name),
+          partial(self._dispatch_command, command),
+          help=command.description,
+        )
+
+  def _available_commands(self):
+    return session_commands.available_commands() if self.app._current_session_meta() else []
+
+  def _dispatch_command(self, command):
+    asyncio.create_task(self.app.run_session_command(command.name))
 
 
 class WeaveApp(App[None]):
@@ -132,7 +165,7 @@ class WeaveApp(App[None]):
     Binding("U", "unpin_session", "Unpin"),
   ]
 
-  COMMANDS = App.COMMANDS | {ReloadCommandProvider}
+  COMMANDS = App.COMMANDS | {ReloadCommandProvider, SessionCommandProvider}
 
   def __init__(self) -> None:
     super().__init__()
@@ -367,6 +400,37 @@ class WeaveApp(App[None]):
     else:
       await self.action_quit_app()
 
+
+  async def run_session_command(self, command_name: str) -> None:
+    command = session_commands.get_command(command_name)
+    if not command:
+      self.notify(f"Unknown command: {command_name}", severity="warning")
+      return
+    session = await self._resolve_session_for_command()
+    if not session:
+      return
+    await command.run(self, session)
+
+  def _current_session_meta(self) -> Optional[SessionMeta]:
+    if isinstance(self.screen, SessionDetailScreen):
+      session = self.get_active_session()
+      if session:
+        return session.meta
+    if self._overview_screen:
+      return self._overview_screen.get_selected_session()
+    return None
+
+  async def _resolve_session_for_command(self) -> Optional[Session]:
+    if isinstance(self.screen, SessionDetailScreen):
+      session = self.get_active_session()
+      if session:
+        return session
+    if self._overview_screen:
+      meta = self._overview_screen.get_selected_session()
+      if meta:
+        return session_commands.ensure_session_loaded(self, meta)
+    self.notify("Select a session first.", severity="warning")
+    return None
   async def action_quit_app(self) -> None:
     self.exit()
 

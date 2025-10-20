@@ -14,6 +14,7 @@ from weave import sessions as weave_sessions
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.components.session_detail import SessionMessagesTable
 from weave.components.session_table import SessionTable
+import weave.session_commands as session_commands
 
 
 async def _launch_and_interact() -> None:
@@ -174,5 +175,38 @@ def test_command_palette_includes_reload() -> None:
       assert any(
         hit.text == ReloadCommandProvider.COMMAND_TITLE for hit in hits
       ), "Reload command should be discoverable in the command palette"
+
+  asyncio.run(scenario())
+
+
+
+def test_find_title_session_command(monkeypatch):
+  new_title = "Awesome Session Title"
+
+  async def scenario() -> None:
+    app = WeaveApp()
+
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      screen = app._overview_screen
+      assert screen is not None and screen.sessions
+
+      monkeypatch.setattr(
+        session_commands.FindTitleCommand,
+        "_run_codex",
+        lambda self, prompt: new_title,
+      )
+
+      saved: dict[str, str] = {}
+
+      def fake_save(path, text):
+        saved["text"] = text
+        return text
+
+      monkeypatch.setattr(app, "_save_session_name", fake_save)
+
+      await app.run_session_command("Find title")
+      assert saved.get("text") == new_title
 
   asyncio.run(scenario())
