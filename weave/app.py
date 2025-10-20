@@ -80,7 +80,12 @@ class SessionCommandProvider(Provider):
         )
 
   def _available_commands(self):
-    return session_commands.available_commands() if self.app._current_session_meta() else []
+    if not self.app._current_session_meta():
+      return []
+    return [
+      command for command in session_commands.available_commands()
+      if command.is_available(self.app)
+    ]
 
   def _dispatch_command(self, command):
     asyncio.create_task(self.app.run_session_command(command.name))
@@ -232,10 +237,7 @@ class WeaveApp(App[None]):
       return None
     return self._detail_screen.get_selected_item()
 
-  async def action_resume_session(self) -> None:
-    session = self._require_session()
-    if not session:
-      return
+  async def _resume_session(self, session: Session) -> None:
     self.notify(f"Starting codex resume {session.meta.id}...")
     try:
       exit_code = await self._launch_codex_resume(session.meta.id)
@@ -248,6 +250,69 @@ class WeaveApp(App[None]):
       severity=severity,
     )
     await self.action_reload_sessions()
+
+  async def _delete_session(self, session: Session) -> None:
+    delete_session(session.meta.path)
+    self.notify(f"Deleted session {session.meta.id}.", severity="error")
+    self._session_cache.pop(session.meta.path, None)
+    await self.action_reload_sessions(select_first=True)
+    if self._detail_screen:
+      self._detail_screen.clear()
+
+  async def _branch_session(self, session: Session) -> None:
+    new_meta = branch_session(session.meta)
+    self.notify(f"Branched session {session.meta.id} -> {new_meta.id}.")
+    await self.action_reload_sessions(select_path=new_meta.path)
+
+  async def _branch_to_selection(self, session: Session) -> None:
+    selected_item = self._get_selected_item()
+    if not selected_item:
+      self.notify("Select a message to branch from.", severity="warning")
+      return
+    new_meta = branch_session(
+      session.meta, max_line_index=selected_item.index
+    )
+    self.notify(
+      f"Branched (partial) {session.meta.id} -> {new_meta.id}.",
+      severity="information",
+    )
+    await self.action_reload_sessions(select_path=new_meta.path)
+
+  async def _edit_description(self, session: Session) -> None:
+    current = session.meta.name or ""
+    edited = await self._invoke_editor(current)
+    if edited is None:
+      return
+    if edited == current:
+      self.notify("Description unchanged.")
+      return
+    stored = self._save_session_name(session.meta.path, edited)
+    if stored is not None:
+      self.notify("Description updated.", severity="information")
+
+  async def _pin_session(self, session: Session) -> None:
+    if self._state.is_pinned(session.meta.path):
+      self.notify("Session already pinned.")
+      return
+    self._state.pin(session.meta.path)
+    self.notify(f"Pinned session {session.meta.id}.")
+    if self._overview_screen:
+      self._overview_screen.refresh_sessions_view()
+
+  async def _unpin_session(self, session: Session) -> None:
+    if not self._state.is_pinned(session.meta.path):
+      self.notify("Session is not pinned.")
+      return
+    self._state.unpin(session.meta.path)
+    self.notify(f"Unpinned session {session.meta.id}.")
+    if self._overview_screen:
+      self._overview_screen.refresh_sessions_view()
+
+  async def action_resume_session(self) -> None:
+    session = self._require_session()
+    if not session:
+      return
+    await self._resume_session(session)
 
   async def _launch_codex_resume(self, session_id: str) -> int:
     def run() -> int:
@@ -264,52 +329,25 @@ class WeaveApp(App[None]):
     session = self._require_session()
     if not session:
       return
-    delete_session(session.meta.path)
-    self.notify(f"Deleted session {session.meta.id}.", severity="error")
-    self._session_cache.pop(session.meta.path, None)
-    await self.action_reload_sessions(select_first=True)
-    if self._detail_screen:
-      self._detail_screen.clear()
+    await self._delete_session(session)
 
   async def action_branch_session(self) -> None:
     session = self._require_session()
     if not session:
       return
-    new_meta = branch_session(session.meta)
-    self.notify(f"Branched session {session.meta.id} -> {new_meta.id}.")
-    await self.action_reload_sessions(select_path=new_meta.path)
+    await self._branch_session(session)
 
   async def action_branch_to_selection(self) -> None:
     session = self._require_session()
     if not session:
       return
-    selected_item = self._get_selected_item()
-    if not selected_item:
-      self.notify("Select a message to branch from.", severity="warning")
-      return
-    new_meta = branch_session(
-      session.meta, max_line_index=selected_item.index
-    )
-    self.notify(
-      f"Branched (partial) {session.meta.id} -> {new_meta.id}.",
-      severity="information",
-    )
-    await self.action_reload_sessions(select_path=new_meta.path)
+    await self._branch_to_selection(session)
 
   async def action_edit_description(self) -> None:
     session = self._require_session()
     if not session:
       return
-    current = session.meta.name or ""
-    edited = await self._invoke_editor(current)
-    if edited is None:
-      return
-    if edited == current:
-      self.notify("Description unchanged.")
-      return
-    stored = self._save_session_name(session.meta.path, edited)
-    if stored is not None:
-      self.notify("Description updated.", severity="information")
+    await self._edit_description(session)
 
   def _save_session_name(self, path: Path, text: str) -> Optional[str]:
     if not path.exists():
@@ -366,25 +404,13 @@ class WeaveApp(App[None]):
     session = self._require_session(missing_message="Select a session before pinning.")
     if not session:
       return
-    if self._state.is_pinned(session.meta.path):
-      self.notify("Session already pinned.")
-      return
-    self._state.pin(session.meta.path)
-    self.notify(f"Pinned session {session.meta.id}.")
-    if self._overview_screen:
-      self._overview_screen.refresh_sessions_view()
+    await self._pin_session(session)
 
   async def action_unpin_session(self) -> None:
     session = self._require_session(missing_message="Select a session before unpinning.")
     if not session:
       return
-    if not self._state.is_pinned(session.meta.path):
-      self.notify("Session is not pinned.")
-      return
-    self._state.unpin(session.meta.path)
-    self.notify(f"Unpinned session {session.meta.id}.")
-    if self._overview_screen:
-      self._overview_screen.refresh_sessions_view()
+    await self._unpin_session(session)
 
   def refresh_description_views(self, _: Path | None = None) -> None:
     if self._overview_screen:

@@ -7,7 +7,7 @@ import asyncio
 from textual.widgets import DataTable
 from textual.css.query import NoMatches
 
-from weave.app import ReloadCommandProvider, WeaveApp
+from weave.app import ReloadCommandProvider, SessionCommandProvider, WeaveApp
 import pytest
 
 from weave import sessions as weave_sessions
@@ -208,5 +208,31 @@ def test_find_title_session_command(monkeypatch):
 
       await app.run_session_command("Find title")
       assert saved.get("text") == new_title
+
+  asyncio.run(scenario())
+
+
+def test_session_command_provider_context():
+  async def scenario() -> None:
+    app = WeaveApp()
+
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+
+      overview_provider = SessionCommandProvider(app.screen)
+      overview_names = [
+        command.name for command in overview_provider._available_commands()
+      ]
+      assert "Resume session" in overview_names
+      assert "Branch to selection" not in overview_names
+
+      await app.action_open_detail()
+      await pilot.pause(0.1)
+      detail_provider = SessionCommandProvider(app.screen)
+      detail_names = [
+        command.name for command in detail_provider._available_commands()
+      ]
+      assert "Branch to selection" in detail_names
 
   asyncio.run(scenario())

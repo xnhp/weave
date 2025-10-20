@@ -7,7 +7,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, TYPE_CHECKING
 
 from .sessions import Session, load_session
 
@@ -22,8 +22,15 @@ class SessionCommand:
   name: str
   description: str
 
+  def is_available(self, app: "WeaveApp") -> bool:  # pragma: no cover - simple default
+    return True
+
   async def run(self, app: "WeaveApp", session: Session) -> None:  # pragma: no cover - abstract
     raise NotImplementedError
+
+
+if TYPE_CHECKING:
+  from .app import WeaveApp
 
 
 class FindTitleCommand(SessionCommand):
@@ -92,8 +99,121 @@ class CodexInvocationError(RuntimeError):
   """Error raised when invoking Codex fails."""
 
 
+class ResumeSessionCommand(SessionCommand):
+  """Resume the current session via codex."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Resume session",
+      description="Resume the selected session in Codex.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._resume_session(session)
+
+
+class DeleteSessionCommand(SessionCommand):
+  """Delete the currently selected session."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Delete session",
+      description="Delete the selected session from disk.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._delete_session(session)
+
+
+class BranchSessionCommand(SessionCommand):
+  """Branch the current session."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Branch session",
+      description="Create a full copy of the selected session.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._branch_session(session)
+
+
+class BranchToSelectionCommand(SessionCommand):
+  """Branch the session up to the selected message."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Branch to selection",
+      description="Create a copy of the session up to the selected message.",
+    )
+
+  def is_available(self, app: "WeaveApp") -> bool:  # pragma: no cover - simple condition
+    return app._detail_screen is not None and app.screen is app._detail_screen
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._branch_to_selection(session)
+
+
+class EditDescriptionCommand(SessionCommand):
+  """Edit the session description."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Edit description",
+      description="Edit the description of the selected session.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._edit_description(session)
+
+
+class PinSessionCommand(SessionCommand):
+  """Pin the current session."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Pin session",
+      description="Pin the selected session to the top of the list.",
+    )
+
+  def is_available(self, app: "WeaveApp") -> bool:  # pragma: no cover - simple condition
+    meta = app._current_session_meta()
+    return bool(meta and not app.state.is_pinned(meta.path))
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._pin_session(session)
+
+
+class UnpinSessionCommand(SessionCommand):
+  """Unpin the current session."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Unpin session",
+      description="Remove the selected session from the pinned list.",
+    )
+
+  def is_available(self, app: "WeaveApp") -> bool:  # pragma: no cover - simple condition
+    meta = app._current_session_meta()
+    return bool(meta and app.state.is_pinned(meta.path))
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    await app._unpin_session(session)
+
+
+COMMAND_LIST: List[SessionCommand] = [
+  FindTitleCommand(),
+  ResumeSessionCommand(),
+  DeleteSessionCommand(),
+  BranchSessionCommand(),
+  BranchToSelectionCommand(),
+  EditDescriptionCommand(),
+  PinSessionCommand(),
+  UnpinSessionCommand(),
+]
+
 SESSION_COMMANDS: Dict[str, SessionCommand] = {
-  command.name.lower(): command for command in [FindTitleCommand()]
+  command.name.lower(): command for command in COMMAND_LIST
 }
 
 
@@ -102,7 +222,7 @@ def get_command(name: str) -> Optional[SessionCommand]:
 
 
 def available_commands() -> List[SessionCommand]:
-  return list(SESSION_COMMANDS.values())
+  return list(COMMAND_LIST)
 
 
 def ensure_session_loaded(app: "WeaveApp", session_meta) -> Optional[Session]:
