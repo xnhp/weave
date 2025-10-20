@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 from .sessions import Session, load_session
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
+MAX_SESSION_CHARS = 20000
 
 
 @dataclass
@@ -71,6 +72,7 @@ class FindTitleCommand(SessionCommand):
       "exec",
       "--model",
       "gpt-4o-mini",
+      "--skip-git-repo-check",
       prompt,
     ]
     result = subprocess.run(
