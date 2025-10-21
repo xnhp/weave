@@ -7,7 +7,7 @@ from typing import Optional
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
-from textual.widgets import Footer, Header
+from textual.widgets import Footer
 
 from ..components import SessionDetail
 from ..sessions import Session
@@ -27,12 +27,17 @@ class SessionDetailScreen(Screen[None]):
     self._pending_name: str = ""
     self._current_session: Optional[Session] = None
     self._current_name: str = ""
+    self._filter_mode: str = "default"
+    self._pending_filter_mode: Optional[str] = "default"
+    self._formatting_enabled: bool = False
+    self._pending_formatting: Optional[bool] = False
 
   def compose(self) -> ComposeResult:
     yield SessionDetail(id="detail-panel")
     yield Footer()
 
   def on_show(self) -> None:
+    self._apply_preferences()
     if self._pending_session is not None:
       self._show_session(self._pending_session, self._pending_name)
       self._pending_session = None
@@ -76,6 +81,22 @@ class SessionDetailScreen(Screen[None]):
     self._current_session = None
     self._current_name = ""
 
+  def set_filter_mode(self, mode: str) -> None:
+    self._filter_mode = mode
+    if self.is_mounted:
+      view = self.query_one(SessionDetail)
+      view.set_filter_mode(mode)
+    else:
+      self._pending_filter_mode = mode
+
+  def set_formatting(self, enabled: bool) -> None:
+    self._formatting_enabled = enabled
+    if self.is_mounted:
+      view = self.query_one(SessionDetail)
+      view.set_formatting(enabled)
+    else:
+      self._pending_formatting = enabled
+
   async def action_back(self) -> None:
     await self.app.action_back_to_overview()
 
@@ -84,3 +105,14 @@ class SessionDetailScreen(Screen[None]):
     view.show_session(session, name)
     self._current_session = session
     self._current_name = name
+
+  def _apply_preferences(self) -> None:
+    if not self.is_mounted:
+      return
+    view = self.query_one(SessionDetail)
+    if self._pending_filter_mode is not None:
+      view.set_filter_mode(self._pending_filter_mode)
+      self._pending_filter_mode = None
+    if self._pending_formatting is not None:
+      view.set_formatting(self._pending_formatting)
+      self._pending_formatting = None

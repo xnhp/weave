@@ -10,6 +10,7 @@ from textual.app import ComposeResult
 from textual.widgets import DataTable, Static
 from textual.containers import Container, ScrollableContainer
 
+from ..config import DEFAULT_FILTER_MODE
 from ..formatting import format_timestamp
 from ..sessions import Session, SessionItem
 from .session_messages_table import SessionMessagesTable
@@ -70,6 +71,8 @@ class SessionDetail(Container):
     self._row_to_item: Dict[str, SessionItem] = {}
     self._visible_row_keys: List[str] = []
     self._name: str = ""
+    self._filter_mode: str = DEFAULT_FILTER_MODE
+    self._format_messages: bool = False
 
   def compose(self) -> ComposeResult:
     yield Static("Select a session to view details.", id="detail-header")
@@ -93,7 +96,11 @@ class SessionDetail(Container):
       content = self.query_one("#message-content", Static)
     except NoMatches:
       return
-    formatted = json.dumps(item.raw_payload, indent=2, ensure_ascii=False)
+    formatted_payload = self._format_item_payload(item)
+    if formatted_payload is not None:
+      formatted = formatted_payload
+    else:
+      formatted = json.dumps(item.raw_payload, indent=2, ensure_ascii=False)
     content.update(formatted)
     container.scroll_home(animate=False)
 
@@ -156,6 +163,8 @@ class SessionDetail(Container):
       return
 
     visible_items: List[SessionItem] = list(self._session.items)
+    if self._filter_mode == "default":
+      visible_items = [item for item in visible_items if item.role]
 
     restored_row_index: Optional[int] = None
     for row_index, item in enumerate(visible_items):
@@ -205,6 +214,18 @@ class SessionDetail(Container):
       return
     header.update(self._format_header(self._session, name))
 
+  def set_filter_mode(self, mode: str) -> None:
+    if mode == self._filter_mode:
+      return
+    self._filter_mode = mode
+    self._render_items(preserve_selection=True)
+
+  def set_formatting(self, enabled: bool) -> None:
+    if enabled == self._format_messages:
+      return
+    self._format_messages = enabled
+    self._render_items(preserve_selection=True)
+
   @staticmethod
   def _format_header(session: Session, name: str) -> str:
     clean_name = name.strip()
@@ -223,6 +244,31 @@ class SessionDetail(Container):
       f"CWD: {cwd_text}\n"
       f"Name: {clean_name}"
     )
+
+  def _format_item_payload(self, item: SessionItem) -> Optional[str]:
+    if not self._format_messages:
+      return None
+    payload = item.raw_payload
+    if not isinstance(payload, dict):
+      return None
+    payload_type = payload.get("type")
+    source_type = item.type
+    if source_type != "message" and payload_type != "message":
+      return None
+    content = payload.get("content")
+    texts: List[str] = []
+    if isinstance(content, list):
+      for chunk in content:
+        if not isinstance(chunk, dict):
+          continue
+        text = chunk.get("text")
+        if isinstance(text, str):
+          texts.append(text.strip())
+    elif isinstance(content, str):
+      texts.append(content.strip())
+    if not texts:
+      return None
+    return "\n\n".join(part for part in texts if part)
 
 
 __all__ = ["SessionDetail"]

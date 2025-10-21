@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 
-from textual.widgets import DataTable
+import yaml
+
+from textual.widgets import DataTable, Static
 from textual.css.query import NoMatches
 
 from weave.app import ReloadCommandProvider, SessionCommandProvider, WeaveApp
 import pytest
 
 from weave import sessions as weave_sessions
+import weave.config as weave_config
+import weave.screens.session_overview_screen as overview_module
 from weave.sessions import Session
 from weave.screens import SessionDetailScreen, SessionOverviewScreen
 from weave.components.session_detail import SessionMessagesTable
@@ -49,6 +55,60 @@ async def _wait_for_table(app: WeaveApp, pilot) -> DataTable:
     except NoMatches:
       await pilot.pause(0.05)
   raise AssertionError("Session table did not mount")
+
+
+def _create_sample_session(root: Path) -> Path:
+  root.mkdir(parents=True, exist_ok=True)
+  session_path = root / "sample-session.jsonl"
+  lines = [
+    {
+      "type": "session_meta",
+      "timestamp": "2024-01-01T00:00:00Z",
+      "payload": {
+        "id": "sample-session",
+        "name": "Sample Session",
+        "cwd": "/foo/bar/baz",
+        "timestamp": "2024-01-01T00:00:00Z",
+      },
+    },
+    {
+      "type": "response_item",
+      "timestamp": "2024-01-01T00:05:00Z",
+      "payload": {
+        "role": "user",
+        "type": "message",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "YOu can remove keyboard shortcuts from the basic knowledge.",
+          },
+        ],
+      },
+    },
+    {
+      "type": "response_item",
+      "timestamp": "2024-01-01T00:06:00Z",
+      "payload": {
+        "role": "assistant",
+        "type": "message",
+        "content": [
+          {"type": "output_text", "text": "Assistant response."},
+        ],
+      },
+    },
+    {
+      "type": "system_event",
+      "timestamp": "2024-01-01T00:07:00Z",
+      "payload": {
+        "content": "Internal event without role.",
+      },
+    },
+  ]
+  with session_path.open("w", encoding="utf-8") as handle:
+    for entry in lines:
+      handle.write(json.dumps(entry))
+      handle.write("\n")
+  return session_path
 
 
 def test_app_initialises_and_handles_filter_input() -> None:
@@ -235,6 +295,115 @@ def test_session_command_provider_context():
         command.name for command in detail_provider._available_commands()
       ]
       assert "Branch to selection" in detail_names
+
+  asyncio.run(scenario())
+
+def test_message_filter_toggle_persists(monkeypatch, tmp_path):
+  sessions_root = tmp_path / "sessions"
+  _create_sample_session(sessions_root)
+  monkeypatch.setattr(
+    weave_sessions,
+    "SESSIONS_ROOT",
+    sessions_root,
+    raising=False,
+  )
+  config_path = tmp_path / "config.yaml"
+  monkeypatch.setattr(weave_config, "CONFIG_FILE", config_path, raising=False)
+  monkeypatch.setattr(
+    overview_module,
+    "discover_sessions",
+    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    raising=False,
+  )
+
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.1)
+      await app.action_reload_sessions(select_first=True)
+      await pilot.press("enter")
+      await pilot.pause(0.1)
+      table = app.query_one(SessionMessagesTable)
+      assert (
+        table.row_count == 2
+      ), "Default filter should show only role-bearing messages"
+
+      await app.action_toggle_message_filter()
+      await pilot.pause(0.1)
+      table = app.query_one(SessionMessagesTable)
+      assert table.row_count == 3, "All messages should be visible after toggle"
+
+    assert config_path.exists(), "Filter toggle should persist configuration"
+    config_data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert config_data["message_filter"] == "all"
+    assert config_data.get("message_formatting", "off") == "off"
+
+    app2 = WeaveApp()
+    async with app2.run_test() as pilot2:
+      await pilot2.pause(0.1)
+      await app2.action_reload_sessions(select_first=True)
+      await pilot2.press("enter")
+      await pilot2.pause(0.1)
+      table = app2.query_one(SessionMessagesTable)
+      assert table.row_count == 3, "Persisted filter should apply on startup"
+
+  asyncio.run(scenario())
+
+def test_message_formatting_toggle(monkeypatch, tmp_path):
+  sessions_root = tmp_path / "sessions"
+  session_file = _create_sample_session(sessions_root)
+  monkeypatch.setattr(
+    weave_sessions,
+    "SESSIONS_ROOT",
+    sessions_root,
+    raising=False,
+  )
+  config_path = tmp_path / "config.yaml"
+  monkeypatch.setattr(weave_config, "CONFIG_FILE", config_path, raising=False)
+  monkeypatch.setattr(
+    overview_module,
+    "discover_sessions",
+    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    raising=False,
+  )
+
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.1)
+      await app.action_reload_sessions(select_path=session_file)
+      await pilot.press("enter")
+      await pilot.pause(0.1)
+      table = app.query_one(SessionMessagesTable)
+      assert table.row_count == 2
+      detail = app.query_one("#message-content", Static)
+      initial = getattr(detail.renderable, "plain", str(detail.renderable))
+      assert initial.strip().startswith("{"), "Default should show raw JSON"
+
+      await app.action_toggle_message_formatting()
+      await pilot.pause(0.1)
+      detail = app.query_one("#message-content", Static)
+      formatted = getattr(detail.renderable, "plain", str(detail.renderable))
+      assert (
+        formatted.strip()
+        == "YOu can remove keyboard shortcuts from the basic knowledge."
+      )
+
+    config_data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert config_data["message_formatting"] == "on"
+
+    app2 = WeaveApp()
+    async with app2.run_test() as pilot2:
+      await pilot2.pause(0.1)
+      await app2.action_reload_sessions(select_path=session_file)
+      await pilot2.press("enter")
+      await pilot2.pause(0.1)
+      detail = app2.query_one("#message-content", Static)
+      formatted = getattr(detail.renderable, "plain", str(detail.renderable))
+      assert (
+        formatted.strip()
+        == "YOu can remove keyboard shortcuts from the basic knowledge."
+      ), "Formatting preference should persist across runs"
 
   asyncio.run(scenario())
 

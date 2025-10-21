@@ -30,6 +30,7 @@ from .sessions import (
 from .state import WeaveState
 from . import session_commands
 from .screens import SessionDetailScreen, SessionOverviewScreen
+from .config import AppConfig, load_config, save_config
 
 
 class ReloadCommandProvider(Provider):
@@ -54,6 +55,48 @@ class ReloadCommandProvider(Provider):
       self.app.action_reload_sessions,
       help=self.COMMAND_HELP,
     )
+
+
+class ViewOptionsCommandProvider(Provider):
+  """Expose view-related toggles to the command palette."""
+
+  async def discover(self) -> Hits:
+    for option in self._options():
+      yield DiscoveryHit(option["title"], option["callable"], help=option["help"])
+
+  async def search(self, query: str) -> Hits:
+    matcher = self.matcher(query)
+    for option in self._options():
+      score = matcher.match(option["title"])
+      if score > 0:
+        yield Hit(
+          score,
+          matcher.highlight(option["title"]),
+          option["callable"],
+          help=option["help"],
+        )
+
+  def _options(self) -> list[dict[str, object]]:
+    filter_mode = self.app.message_filter_mode()
+    formatting_state = self.app.message_formatting_state()
+    return [
+      {
+        "title": f"Toggle message filter ({filter_mode})",
+        "help": (
+          "Switch between showing all messages or only those with a role. "
+          f"Current mode: {filter_mode}."
+        ),
+        "callable": self.app.action_toggle_message_filter,
+      },
+      {
+        "title": f"Toggle message formatting ({formatting_state})",
+        "help": (
+          "Toggle between raw JSON and formatted message output for session items. "
+          f"Current state: {formatting_state}."
+        ),
+        "callable": self.app.action_toggle_message_formatting,
+      },
+    ]
 
 
 class SessionCommandProvider(Provider):
@@ -170,13 +213,18 @@ class WeaveApp(App[None]):
     Binding("U", "unpin_session", "Unpin"),
   ]
 
-  COMMANDS = App.COMMANDS | {ReloadCommandProvider, SessionCommandProvider}
+  COMMANDS = App.COMMANDS | {
+    ReloadCommandProvider,
+    SessionCommandProvider,
+    ViewOptionsCommandProvider,
+  }
 
   def __init__(self) -> None:
     super().__init__()
     self._session_cache: Dict[Path, Session] = {}
     self._copy_buffer: List[SessionItem] = []
     self._state = WeaveState.load()
+    self._config: AppConfig = load_config()
     self._apply_legacy_session_names()
     self._overview_screen: Optional[SessionOverviewScreen] = None
     self._detail_screen: Optional[SessionDetailScreen] = None
@@ -186,6 +234,9 @@ class WeaveApp(App[None]):
     self._detail_screen = SessionDetailScreen()
     self.install_screen(self._overview_screen, "overview")
     self.install_screen(self._detail_screen, "detail")
+    if self._detail_screen:
+      self._detail_screen.set_filter_mode(self._config.message_filter)
+      self._detail_screen.set_formatting(self._config.formatting_enabled())
     await self.push_screen("overview")
     await self.action_reload_sessions(select_first=True)
 
@@ -416,6 +467,15 @@ class WeaveApp(App[None]):
     if self._overview_screen:
       self._overview_screen.refresh_sessions_view()
 
+  def message_filter_mode(self) -> str:
+    return self._config.message_filter
+
+  def message_formatting_state(self) -> str:
+    return self._config.message_formatting
+
+  def message_formatting_enabled(self) -> bool:
+    return self._config.formatting_enabled()
+
   async def action_back_to_overview(self) -> None:
     if isinstance(self.screen, SessionDetailScreen):
       self.pop_screen()
@@ -426,6 +486,29 @@ class WeaveApp(App[None]):
     else:
       await self.action_quit_app()
 
+  async def action_toggle_message_filter(self) -> None:
+    new_mode = self._config.toggle_filter_mode()
+    save_config(self._config)
+    if self._detail_screen:
+      self._detail_screen.set_filter_mode(new_mode)
+      current = self._detail_screen.current_session()
+      if current:
+        self._detail_screen.set_session(current, current.meta.name or "")
+    mode_label = "all messages" if new_mode == "all" else "role-only messages"
+    self.notify(f"Message filter set to {mode_label}.", severity="information")
+
+  async def action_toggle_message_formatting(self) -> None:
+    new_state = self._config.toggle_formatting()
+    save_config(self._config)
+    if self._detail_screen:
+      self._detail_screen.set_formatting(self._config.formatting_enabled())
+      current = self._detail_screen.current_session()
+      if current:
+        self._detail_screen.set_session(current, current.meta.name or "")
+    state_label = "on" if new_state == "on" else "off"
+    self.notify(
+      f"Message formatting turned {state_label}.", severity="information"
+    )
 
   async def run_session_command(self, command_name: str) -> None:
     command = session_commands.get_command(command_name)
@@ -457,6 +540,7 @@ class WeaveApp(App[None]):
         return session_commands.ensure_session_loaded(self, meta)
     self.notify("Select a session first.", severity="warning")
     return None
+
   async def action_quit_app(self) -> None:
     self.exit()
 

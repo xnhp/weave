@@ -11,7 +11,8 @@ authors = [{name = "Weave Maintainers"}]
 requires-python = ">=3.10"
 dependencies = [
   "textual>=0.57,<0.59",
-  "rich>=13.9"
+  "rich>=13.9",
+  "pyyaml>=6.0"
 ]
 
 [project.scripts]
