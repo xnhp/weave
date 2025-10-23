@@ -544,12 +544,15 @@ def test_session_tree_screen_navigation(monkeypatch, tmp_path):
       assert isinstance(app.screen, SessionTreeScreen)
       tree_screen = app.screen
       tree = tree_screen.query_one(Tree)
+      root_node = tree.root.children[0]
+      assert str(root_node.label) == "Root"
       assert tree.cursor_node is not None
       assert tree.cursor_node.data.meta.id == "root-session"
 
       await pilot.press("l")
       await pilot.pause(0.05)
       assert tree.cursor_node is not None
+      assert str(tree.cursor_node.label) == "Branch"
       assert tree.cursor_node.data.meta.id == "branch-session"
 
       await pilot.press("h")

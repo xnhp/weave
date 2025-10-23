@@ -75,11 +75,11 @@ class SessionTreeScreen(Screen[None]):
       new_node.expand()
 
   def _format_label(self, node: SessionTreeNode) -> str:
-    name = node.meta.name.strip() if node.meta.name else ""
-    base = node.meta.id or node.meta.path.name
-    if name:
-      return f"{base} — {name}"
-    return base
+    if node.meta.name:
+      clean = node.meta.name.strip()
+      if clean:
+        return clean
+    return node.meta.id or node.meta.path.name
 
   async def action_back(self) -> None:
     await self.app.pop_screen()
