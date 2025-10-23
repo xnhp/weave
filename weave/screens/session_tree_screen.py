@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Optional, Dict
+from pathlib import Path
 
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer, Tree
 from textual.widgets._tree import TreeNode as TextualTreeNode
+from textual.css.query import NoMatches
 
 from ..session_tree import SessionTreeNode, build_session_forest
 from ..sessions import SessionMeta, discover_sessions
@@ -32,6 +34,8 @@ class SessionTreeScreen(Screen[None]):
     super().__init__()
     self._provider = provider or (lambda: discover_sessions())
     self._pending_forest: Optional[list[SessionTreeNode]] = None
+    self._pending_selected_path: Optional[Path] = None
+    self._node_index: Dict[Path, TextualTreeNode[SessionTreeNode]] = {}
 
   def compose(self) -> ComposeResult:
     tree: Tree[SessionTreeNode] = Tree("Sessions", id="session-tree")
@@ -43,24 +47,48 @@ class SessionTreeScreen(Screen[None]):
     if self._pending_forest is not None:
       forest = self._pending_forest
       self._pending_forest = None
+      selected = self._pending_selected_path
+      self._pending_selected_path = None
     else:
       forest = build_session_forest(list(self._provider()))
-    self._render_forest(forest)
+      selected = None
+    self._render_forest(forest, selected_path=selected)
 
   def refresh_tree(self) -> None:
     forest = build_session_forest(list(self._provider()))
+    selected: Optional[Path] = None
+    if self.is_mounted:
+      try:
+        tree = self.query_one(Tree[SessionTreeNode])
+        cursor = tree.cursor_node
+        if cursor and cursor.data:
+          selected = cursor.data.meta.path
+      except NoMatches:
+        selected = None
     if not self.is_mounted:
       self._pending_forest = forest
+      self._pending_selected_path = selected
       return
-    self._render_forest(forest)
+    self._render_forest(forest, selected_path=selected)
 
-  def _render_forest(self, forest: list[SessionTreeNode]) -> None:
+  def _render_forest(
+    self,
+    forest: list[SessionTreeNode],
+    *,
+    selected_path: Optional[Path] = None,
+  ) -> None:
     tree = self.query_one(Tree[SessionTreeNode])
     tree.clear()
+    self._node_index.clear()
     for node in forest:
       self._add_node(tree.root, node)
-    if forest and tree.root.children:
-      tree.move_cursor(tree.root.children[0])
+    target_node: Optional[TextualTreeNode[SessionTreeNode]] = None
+    if selected_path is not None:
+      target_node = self._node_index.get(selected_path)
+    if target_node is None and tree.root.children:
+      target_node = tree.root.children[0]
+    if target_node is not None:
+      tree.move_cursor(target_node)
 
   def _add_node(
     self,
@@ -69,6 +97,7 @@ class SessionTreeScreen(Screen[None]):
   ) -> None:
     label = self._format_label(node)
     new_node = parent.add(label, node)
+    self._node_index[node.meta.path] = new_node
     if node.children:
       for child in node.children:
         self._add_node(new_node, child)
@@ -107,6 +136,27 @@ class SessionTreeScreen(Screen[None]):
     if node is None or node.parent is None:
       return
     tree.move_cursor(node.parent)
+
+  def get_selected_session(self) -> Optional[SessionMeta]:
+    try:
+      tree = self.query_one(Tree[SessionTreeNode])
+    except NoMatches:
+      return None
+    node = tree.cursor_node
+    if node and node.data:
+      return node.data.meta
+    return None
+
+  def select_session(self, path: Path) -> None:
+    try:
+      tree = self.query_one(Tree[SessionTreeNode])
+    except NoMatches:
+      self._pending_selected_path = path
+      return
+    target = self._node_index.get(path)
+    if target is None:
+      return
+    tree.move_cursor(target)
 
 
 __all__ = ["SessionTreeScreen"]

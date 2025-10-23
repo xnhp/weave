@@ -311,6 +311,8 @@ class WeaveApp(App[None]):
       self._overview_screen.reload_sessions(
         select_first=select_first, select_path=select_path
       )
+    if self._tree_screen:
+      self._tree_screen.refresh_tree()
 
   async def action_show_session_tree(self) -> None:
     if not self._tree_screen:
@@ -592,6 +594,8 @@ class WeaveApp(App[None]):
       session = self.get_active_session()
       if session:
         return session.meta
+    if isinstance(self.screen, SessionTreeScreen) and self._tree_screen:
+      return self._tree_screen.get_selected_session()
     if self._overview_screen:
       return self._overview_screen.get_selected_session()
     return None
@@ -601,6 +605,10 @@ class WeaveApp(App[None]):
       session = self.get_active_session()
       if session:
         return session
+    if isinstance(self.screen, SessionTreeScreen) and self._tree_screen:
+      meta = self._tree_screen.get_selected_session()
+      if meta:
+        return session_commands.ensure_session_loaded(self, meta)
     if self._overview_screen:
       meta = self._overview_screen.get_selected_session()
       if meta:

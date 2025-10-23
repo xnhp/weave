@@ -390,6 +390,19 @@ def test_session_command_provider_context():
       ]
       assert "Branch to selection" in detail_names
 
+      await app.action_show_session_tree()
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionTreeScreen)
+      tree_provider = SessionCommandProvider(app.screen)
+      tree_names = [
+        command.name for command in tree_provider._available_commands()
+      ]
+      assert "Resume session" in tree_names
+      assert "Branch to selection" not in tree_names
+
+      await app.action_back_to_overview()
+      await pilot.pause(0.1)
+
   asyncio.run(scenario())
 
 def test_message_filter_toggle_persists(monkeypatch, tmp_path):
@@ -548,12 +561,16 @@ def test_session_tree_screen_navigation(monkeypatch, tmp_path):
       assert str(root_node.label) == "Root"
       assert tree.cursor_node is not None
       assert tree.cursor_node.data.meta.id == "root-session"
+      selected_meta = tree_screen.get_selected_session()
+      assert selected_meta is not None and selected_meta.id == "root-session"
 
       await pilot.press("l")
       await pilot.pause(0.05)
       assert tree.cursor_node is not None
       assert str(tree.cursor_node.label) == "Branch"
       assert tree.cursor_node.data.meta.id == "branch-session"
+      selected_meta = tree_screen.get_selected_session()
+      assert selected_meta is not None and selected_meta.id == "branch-session"
 
       await pilot.press("h")
       await pilot.pause(0.05)
