@@ -14,6 +14,7 @@ from textual.css.query import NoMatches
 
 from ..session_tree import SessionTreeNode, build_session_forest
 from ..sessions import SessionMeta, discover_sessions
+from ..screens.session_overview_screen import SessionOverviewScreen
 
 
 SessionProvider = Callable[[], Iterable[SessionMeta]]
@@ -104,11 +105,15 @@ class SessionTreeScreen(Screen[None]):
       new_node.expand()
 
   def _format_label(self, node: SessionTreeNode) -> str:
+    name = ""
     if node.meta.name:
-      clean = node.meta.name.strip()
-      if clean:
-        return clean
-    return node.meta.id or node.meta.path.name
+      name = node.meta.name.strip()
+    if not name:
+      name = node.meta.id or node.meta.path.name
+    cwd = SessionOverviewScreen.format_cwd(node.meta)
+    if cwd:
+      return f"{name} • {cwd}"
+    return name
 
   async def action_back(self) -> None:
     await self.app.pop_screen()
