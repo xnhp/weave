@@ -214,7 +214,7 @@ def drop_instruction_prefix(items: Iterable[SessionItem]) -> List[SessionItem]:
 
 
 @lru_cache(maxsize=1024)
-def first_user_message_text(path: Path) -> Optional[str]:
+def first_user_message_text(path: Path, mtime: float) -> Optional[str]:
   try:
     with path.open("r", encoding="utf-8") as handle:
       for line in handle:
@@ -249,7 +249,11 @@ def derive_display_name(meta: SessionMeta) -> str:
     clean = meta.name.strip()
     if clean:
       return clean
-  preview = first_user_message_text(meta.path)
+  try:
+    mtime = meta.path.stat().st_mtime
+  except OSError:
+    mtime = meta.updated_at.timestamp()
+  preview = first_user_message_text(meta.path, mtime)
   if preview:
     return preview
   return meta.id or meta.path.name

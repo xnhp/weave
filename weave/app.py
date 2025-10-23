@@ -35,6 +35,7 @@ from .screens import (
   SessionTreeScreen,
 )
 from .config import AppConfig, load_config, save_config
+from .components import ConfirmDeleteModal
 
 
 class ReloadCommandProvider(Provider):
@@ -447,7 +448,13 @@ class WeaveApp(App[None]):
     session = await self._resolve_session_for_command()
     if not session:
       return
-    await self._delete_session(session)
+    modal = ConfirmDeleteModal(session)
+
+    def _callback(result: bool | None) -> None:
+      if result:
+        asyncio.create_task(self._delete_session(session))
+
+    await self.push_screen(modal, callback=_callback)
 
   async def action_branch_session(self) -> None:
     session = await self._resolve_session_for_command()

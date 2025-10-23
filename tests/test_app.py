@@ -24,6 +24,7 @@ from weave.screens import (
   SessionOverviewScreen,
   SessionTreeScreen,
 )
+from weave.components.confirm_delete_modal import ConfirmDeleteModal
 from weave.components.session_detail import SessionMessagesTable
 from weave.components.session_table import SessionTable
 import weave.session_commands as session_commands
@@ -664,7 +665,40 @@ def test_action_delete_session_uses_command_context(monkeypatch):
       if not screen or not screen.sessions:
         pytest.skip("No sessions available for deletion test.")
       await app.action_delete_session()
+      await pilot.pause(0.05)
+      assert isinstance(app.screen, ConfirmDeleteModal)
+      assert "session" not in called
+      await pilot.press("y")
+      await pilot.pause(0.05)
       assert "session" in called
+      assert isinstance(app.screen, SessionOverviewScreen)
+
+  asyncio.run(scenario())
+
+
+def test_delete_session_cancel(monkeypatch):
+  async def scenario() -> None:
+    app = WeaveApp()
+    cancelled: dict[str, bool] = {}
+
+    async def fake_delete(self, session):
+      cancelled["called"] = True
+
+    monkeypatch.setattr(WeaveApp, "_delete_session", fake_delete, raising=False)
+
+    async with app.run_test() as pilot:
+      await pilot.pause(0.2)
+      await app.action_reload_sessions(select_first=True)
+      screen = app._overview_screen
+      if not screen or not screen.sessions:
+        pytest.skip("No sessions available for deletion test.")
+      await app.action_delete_session()
+      await pilot.pause(0.05)
+      assert isinstance(app.screen, ConfirmDeleteModal)
+      await pilot.press("n")
+      await pilot.pause(0.05)
+      assert "called" not in cancelled
+      assert isinstance(app.screen, SessionOverviewScreen)
 
   asyncio.run(scenario())
 def _instruction_message(timestamp: str, text: str) -> dict:
