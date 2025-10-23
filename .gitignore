@@ -3,3 +3,4 @@ __pycache__/
 .idea/
 .#*
 weave/config.yaml
+weave/.env

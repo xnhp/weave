@@ -577,6 +577,7 @@ def test_session_tree_screen_navigation(monkeypatch, tmp_path):
       assert tree.cursor_node.data.meta.id == "branch-session"
       selected_meta = tree_screen.get_selected_session()
       assert selected_meta is not None and selected_meta.id == "branch-session"
+      assert not tree.cursor_node.allow_expand
 
       await pilot.press("h")
       await pilot.pause(0.05)

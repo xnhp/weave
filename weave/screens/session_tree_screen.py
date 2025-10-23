@@ -97,7 +97,8 @@ class SessionTreeScreen(Screen[None]):
     node: SessionTreeNode,
   ) -> None:
     label = self._format_label(node)
-    new_node = parent.add(label, node)
+    allow_expand = bool(node.children)
+    new_node = parent.add(label, node, allow_expand=allow_expand)
     self._node_index[node.meta.path] = new_node
     if node.children:
       for child in node.children:
