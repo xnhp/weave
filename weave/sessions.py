@@ -7,11 +7,13 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from functools import lru_cache
 from typing import Iterable, Iterator, List, Optional
 import tempfile
 import uuid
 
 SESSIONS_ROOT = Path.home() / ".codex" / "sessions"
+INSTRUCTION_PREFIXES = ("<user_instructions>", "<environment_context>")
 
 
 @dataclass(slots=True)
@@ -183,6 +185,74 @@ def _summarize_payload(payload: dict) -> str:
     return str(name)
 
   return ""
+
+
+def _iter_payload_text(payload: dict) -> Iterator[str]:
+  content = payload.get("content")
+  if isinstance(content, list):
+    for item in content:
+      if isinstance(item, dict):
+        text = item.get("text")
+        if isinstance(text, str):
+          yield text
+  elif isinstance(content, str):
+    yield content
+
+
+def is_instruction_payload(payload: dict) -> bool:
+  for text in _iter_payload_text(payload):
+    if text.lstrip().startswith(INSTRUCTION_PREFIXES):
+      return True
+  return False
+
+
+def drop_instruction_prefix(items: Iterable[SessionItem]) -> List[SessionItem]:
+  trimmed = list(items)
+  while trimmed and is_instruction_payload(trimmed[0].raw_payload):
+    trimmed.pop(0)
+  return trimmed
+
+
+@lru_cache(maxsize=1024)
+def first_user_message_text(path: Path) -> Optional[str]:
+  try:
+    with path.open("r", encoding="utf-8") as handle:
+      for line in handle:
+        if not line.strip():
+          continue
+        try:
+          entry = json.loads(line)
+        except json.JSONDecodeError:
+          continue
+        if entry.get("type") == "session_meta":
+          continue
+        payload = entry.get("payload", {})
+        if not isinstance(payload, dict):
+          continue
+        if payload.get("role") != "user":
+          continue
+        if is_instruction_payload(payload):
+          continue
+        texts = [part.strip() for part in _iter_payload_text(payload) if isinstance(part, str) and part.strip()]
+        if not texts:
+          continue
+        first_line = texts[0].splitlines()[0].strip()
+        if first_line:
+          return first_line[:120]
+  except OSError:
+    return None
+  return None
+
+
+def derive_display_name(meta: SessionMeta) -> str:
+  if meta.name:
+    clean = meta.name.strip()
+    if clean:
+      return clean
+  preview = first_user_message_text(meta.path)
+  if preview:
+    return preview
+  return meta.id or meta.path.name
 
 
 def delete_session(path: Path) -> None:

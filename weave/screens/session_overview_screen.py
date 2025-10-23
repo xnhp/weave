@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from textual.app import ComposeResult
 from textual.events import Key
@@ -13,7 +13,7 @@ from textual.widgets import DataTable, Footer, Header
 
 from ..components import SessionTable
 from ..formatting import format_timestamp
-from ..sessions import SessionMeta, discover_sessions
+from ..sessions import SessionMeta, derive_display_name, discover_sessions
 
 
 class SessionOverviewScreen(Screen[None]):
@@ -24,6 +24,7 @@ class SessionOverviewScreen(Screen[None]):
     self._sessions: List[SessionMeta] = []
     self.filtered_sessions: List[SessionMeta] = []
     self._display_sessions: List[SessionMeta] = []
+    self._name_cache: Dict[Path, tuple[float, str]] = {}
 
   def compose(self) -> ComposeResult:
     yield SessionTable(id="session-table")
@@ -38,6 +39,10 @@ class SessionOverviewScreen(Screen[None]):
   ) -> None:
     self._sessions = discover_sessions()
     self.app.state.sync(meta.path for meta in self._sessions)
+    active_paths = {meta.path for meta in self._sessions}
+    self._name_cache = {
+      path: entry for path, entry in self._name_cache.items() if path in active_paths
+    }
     self.refresh_sessions_view(
       select_first=select_first, select_path=select_path
     )
@@ -62,8 +67,9 @@ class SessionOverviewScreen(Screen[None]):
     self._display_sessions = ordered
     pinned_paths = self.app.state.pinned
     for index, meta in enumerate(ordered):
+      display_name = self._display_name(meta)
       values = [
-        self.name_preview(meta.name or ""),
+        self.name_preview(display_name),
         self.format_cwd(meta),
         str(meta.message_count),
         format_timestamp(meta.updated_at),
@@ -113,6 +119,18 @@ class SessionOverviewScreen(Screen[None]):
       return
     table.cursor_coordinate = (index, 0)
     table.action_select_cursor()
+
+  def _display_name(self, meta: SessionMeta) -> str:
+    try:
+      mtime = meta.path.stat().st_mtime
+    except OSError:
+      mtime = -1.0
+    cached = self._name_cache.get(meta.path)
+    if cached and cached[0] == mtime:
+      return cached[1]
+    name = derive_display_name(meta)
+    self._name_cache[meta.path] = (mtime, name)
+    return name
 
   async def on_key(self, event: Key) -> None:
     if event.key == "enter":

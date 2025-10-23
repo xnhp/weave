@@ -13,7 +13,7 @@ from textual.widgets._tree import TreeNode as TextualTreeNode
 from textual.css.query import NoMatches
 
 from ..session_tree import SessionTreeNode, build_session_forest
-from ..sessions import SessionMeta, discover_sessions
+from ..sessions import SessionMeta, derive_display_name, discover_sessions
 from ..screens.session_overview_screen import SessionOverviewScreen
 
 
@@ -96,7 +96,7 @@ class SessionTreeScreen(Screen[None]):
     parent: TextualTreeNode[SessionTreeNode],
     node: SessionTreeNode,
   ) -> None:
-    label = self._format_label(node)
+    label = self._format_label(node, parent)
     allow_expand = bool(node.children)
     new_node = parent.add(label, node, allow_expand=allow_expand)
     self._node_index[node.meta.path] = new_node
@@ -105,16 +105,18 @@ class SessionTreeScreen(Screen[None]):
         self._add_node(new_node, child)
       new_node.expand()
 
-  def _format_label(self, node: SessionTreeNode) -> str:
-    name = ""
-    if node.meta.name:
-      name = node.meta.name.strip()
-    if not name:
-      name = node.meta.id or node.meta.path.name
-    cwd = SessionOverviewScreen.format_cwd(node.meta)
-    if cwd:
-      return f"{name} • {cwd}"
-    return name
+  def _format_label(
+    self,
+    node: SessionTreeNode,
+    parent: TextualTreeNode[SessionTreeNode],
+  ) -> str:
+    base = derive_display_name(node.meta)
+    is_root_level = parent.data is None
+    if is_root_level:
+      cwd = SessionOverviewScreen.format_cwd(node.meta)
+      if cwd:
+        return f"{base} • {cwd}"
+    return base
 
   async def action_back(self) -> None:
     await self.app.pop_screen()

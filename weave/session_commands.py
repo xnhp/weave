@@ -7,13 +7,12 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
 
-from .sessions import Session, SessionItem, load_session
+from .sessions import Session, load_session, drop_instruction_prefix
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 MAX_MESSAGES = 100
-INSTRUCTION_PREFIXES = ("<user_instructions>", "<environment_context>")
 
 
 @dataclass
@@ -306,7 +305,7 @@ def _format_session(session: Session) -> str:
     "Messages:",
   ]
   items = [i for i in session.items if i.role is not None]
-  items = _drop_instruction_prefix(items)
+  items = drop_instruction_prefix(items)
   for item in items[:MAX_MESSAGES]:
     payload = json.dumps(item.raw_payload, ensure_ascii=False)
     role = item.role or "unknown"
@@ -315,32 +314,3 @@ def _format_session(session: Session) -> str:
     )
     lines.append(payload)
   return "\n".join(lines)
-
-
-def _drop_instruction_prefix(items: List[SessionItem]) -> List[SessionItem]:
-  trimmed = list(items)
-  while trimmed and _is_instruction_message(trimmed[0]):
-    trimmed.pop(0)
-  return trimmed
-
-
-def _is_instruction_message(item: SessionItem) -> bool:
-  payload = item.raw_payload
-  for text in _iter_payload_text(payload):
-    stripped = text.lstrip()
-    for prefix in INSTRUCTION_PREFIXES:
-      if stripped.startswith(prefix):
-        return True
-  return False
-
-
-def _iter_payload_text(payload: dict) -> Iterable[str]:
-  content = payload.get("content")
-  if isinstance(content, list):
-    for entry in content:
-      if isinstance(entry, dict):
-        text = entry.get("text")
-        if isinstance(text, str):
-          yield text
-  elif isinstance(content, str):
-    yield content

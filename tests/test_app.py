@@ -171,7 +171,7 @@ def _create_branching_sessions(root: Path) -> list[Path]:
     _assistant_message("2025-02-01T12:15:00+00:00", "Branch divergence"),
   ]
 
-  def _write(path: Path, session_id: str, timestamp: str, name: str, messages: list[dict]) -> Path:
+  def _write(path: Path, session_id: str, timestamp: str, name: str, messages: list[dict], cwd: str | None = None) -> Path:
     meta_entry = {
       "type": "session_meta",
       "timestamp": timestamp,
@@ -179,6 +179,7 @@ def _create_branching_sessions(root: Path) -> list[Path]:
         "id": session_id,
         "timestamp": timestamp,
         "name": name,
+        **({"cwd": cwd} if cwd else {}),
       },
     }
     content = "\n".join([json.dumps(meta_entry)] + [json.dumps(message) for message in messages]) + "\n"
@@ -192,6 +193,7 @@ def _create_branching_sessions(root: Path) -> list[Path]:
     base_time,
     "Root",
     base_messages,
+    "/foo/bar/root",
   )
   branch_path = _write(
     root / "branch.jsonl",
@@ -199,6 +201,7 @@ def _create_branching_sessions(root: Path) -> list[Path]:
     "2025-02-01T12:20:00+00:00",
     "Branch",
     branch_messages,
+    "/foo/bar/branch",
   )
   return [root_path, branch_path]
 
@@ -213,7 +216,6 @@ def _create_session_with_instructions(root: Path) -> Path:
     "payload": {
       "id": "instructions-session",
       "timestamp": timestamp,
-      "name": "Instructional Session",
       "cwd": "/home/ben/projects/example",
     },
   }
@@ -389,6 +391,10 @@ def test_find_title_session_command(monkeypatch, tmp_path):
       await pilot.pause(0.1)
       screen = app._overview_screen
       assert screen is not None and screen.sessions
+
+      table = await _wait_for_table(app, pilot)
+      first_row = table.get_row_at(0)
+      assert "Actual user request" in first_row[0]
 
       monkeypatch.setattr(
         session_commands.FindTitleCommand,
@@ -614,7 +620,7 @@ def test_session_tree_screen_navigation(monkeypatch, tmp_path):
       tree_screen = app.screen
       tree = tree_screen.query_one(Tree)
       root_node = tree.root.children[0]
-      assert str(root_node.label) == "Root"
+      assert str(root_node.label) == "Root • /f/b/root"
       assert tree.cursor_node is not None
       assert tree.cursor_node.data.meta.id == "root-session"
       selected_meta = tree_screen.get_selected_session()
