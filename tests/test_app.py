@@ -203,6 +203,31 @@ def _create_branching_sessions(root: Path) -> list[Path]:
   return [root_path, branch_path]
 
 
+def _create_session_with_instructions(root: Path) -> Path:
+  root.mkdir(parents=True, exist_ok=True)
+  session_path = root / "with-instructions.jsonl"
+  timestamp = "2025-03-01T08:00:00+00:00"
+  meta_entry = {
+    "type": "session_meta",
+    "timestamp": timestamp,
+    "payload": {
+      "id": "instructions-session",
+      "timestamp": timestamp,
+      "name": "Instructional Session",
+      "cwd": "/home/ben/projects/example",
+    },
+  }
+  messages = [
+    _instruction_message(timestamp, "<user_instructions>\nDo not include this.\n</user_instructions>"),
+    _instruction_message(timestamp, "<environment_context>\nExample context.\n</environment_context>"),
+    _user_message("2025-03-01T08:05:00+00:00", "Actual user request"),
+    _assistant_message("2025-03-01T08:06:00+00:00", "Assistant response"),
+  ]
+  content = "\n".join([json.dumps(meta_entry)] + [json.dumps(message) for message in messages]) + "\n"
+  session_path.write_text(content, encoding="utf-8")
+  return session_path
+
+
 def test_app_initialises_and_handles_filter_input() -> None:
   asyncio.run(_launch_and_interact())
 
@@ -335,8 +360,25 @@ def test_command_palette_includes_reload() -> None:
 
 
 
-def test_find_title_session_command(monkeypatch):
+def test_find_title_session_command(monkeypatch, tmp_path):
   new_title = "Awesome Session Title"
+  sessions_root = tmp_path / "sessions"
+  _create_session_with_instructions(sessions_root)
+
+  monkeypatch.setattr(
+    weave_sessions,
+    "SESSIONS_ROOT",
+    sessions_root,
+    raising=False,
+  )
+  monkeypatch.setattr(
+    overview_module,
+    "discover_sessions",
+    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    raising=False,
+  )
+
+  captured_prompt: dict[str, str] = {}
 
   async def scenario() -> None:
     app = WeaveApp()
@@ -344,6 +386,7 @@ def test_find_title_session_command(monkeypatch):
     async with app.run_test() as pilot:
       await pilot.pause(0.2)
       await app.action_reload_sessions(select_first=True)
+      await pilot.pause(0.1)
       screen = app._overview_screen
       assert screen is not None and screen.sessions
 
@@ -353,10 +396,14 @@ def test_find_title_session_command(monkeypatch):
         lambda self: "test-api-key",
       )
 
+      def fake_call(self, key, prompt):
+        captured_prompt["prompt"] = prompt
+        return new_title
+
       monkeypatch.setattr(
         session_commands.FindTitleCommand,
         "_call_openai",
-        lambda self, key, prompt: new_title,
+        fake_call,
       )
 
       saved: dict[str, str] = {}
@@ -369,6 +416,9 @@ def test_find_title_session_command(monkeypatch):
 
       await app.run_session_command("Find title")
       assert saved.get("text") == new_title
+      prompt_text = captured_prompt.get("prompt", "")
+      assert "<user_instructions>" not in prompt_text
+      assert "<environment_context>" not in prompt_text
 
   asyncio.run(scenario())
 
@@ -611,3 +661,18 @@ def test_action_delete_session_uses_command_context(monkeypatch):
       assert "session" in called
 
   asyncio.run(scenario())
+def _instruction_message(timestamp: str, text: str) -> dict:
+  return {
+    "type": "response_item",
+    "timestamp": timestamp,
+    "payload": {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": text,
+        }
+      ],
+    },
+  }
