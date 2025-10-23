@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import subprocess
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, TYPE_CHECKING
@@ -34,14 +34,19 @@ if TYPE_CHECKING:
 
 
 class FindTitleCommand(SessionCommand):
-  """Command that invokes Codex to suggest a session title."""
+  """Command that invokes the OpenAI API to suggest a session title."""
 
   prompt_file: Path = PROMPTS_DIR / "find-title.md"
+  env_file: Path = Path(__file__).resolve().parent / ".env"
+  model_name: str = "gpt-4o-mini"
+  max_prompt_tokens: int = 120_000
+  max_output_tokens: int = 128
+  chars_per_token: int = 4
 
   def __init__(self) -> None:
     super().__init__(
       name="Find title",
-      description="Generate a concise title for the current session via Codex.",
+      description="Generate a concise title for the current session via the OpenAI API.",
     )
 
   async def run(self, app: "WeaveApp", session: Session) -> None:
@@ -53,50 +58,103 @@ class FindTitleCommand(SessionCommand):
 
     conversation = _format_session(session)
     full_prompt = f"{base_prompt}\n\nConversation:\n{conversation}"
+    prompt, truncated = self._truncate_prompt(full_prompt)
+
+    api_key = self._load_api_key()
+    if not api_key:
+      app.notify(
+        "OpenAI API key not configured. Set OPENAI_API_KEY in weave/.env or env vars.",
+        severity="error",
+      )
+      return
 
     try:
-      response = await asyncio.to_thread(self._run_codex, full_prompt)
-    except FileNotFoundError:
-      app.notify("`codex` command not found.", severity="error")
-      return
-    except CodexInvocationError as exc:
+      response = await asyncio.to_thread(self._call_openai, api_key, prompt)
+    except OpenAIInvocationError as exc:
       app.notify(str(exc), severity="error")
       return
 
     title = response.strip()
     if not title:
-      app.notify("Codex did not return a title.", severity="warning")
+      app.notify("OpenAI did not return a title.", severity="warning")
       return
 
     stored = app._save_session_name(session.meta.path, title)  # type: ignore[attr-defined]
     if stored is None:
       return
     app.notify(f'Session renamed to "{stored}".', severity="information")
-
-  def _run_codex(self, prompt: str) -> str:
-    command = [
-      "codex",
-      "exec",
-      "--model",
-      "gpt-4o-mini",
-      "--skip-git-repo-check",
-      prompt,
-    ]
-    result = subprocess.run(
-      command,
-      capture_output=True,
-      text=True,
-      check=False,
-    )
-    if result.returncode != 0:
-      raise CodexInvocationError(
-        f"codex exec exited with {result.returncode}: {result.stderr.strip()}"
+    if truncated:
+      app.notify(
+        "Conversation truncated to fit the model context window.",
+        severity="information",
       )
-    return result.stdout.strip()
+
+  def _truncate_prompt(self, prompt: str) -> tuple[str, bool]:
+    max_chars = self.max_prompt_tokens * self.chars_per_token
+    if len(prompt) <= max_chars:
+      return prompt, False
+    return prompt[-max_chars:], True
+
+  def _load_api_key(self) -> Optional[str]:
+    env_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if env_key:
+      return env_key
+    if self.env_file.exists():
+      try:
+        for line in self.env_file.read_text(encoding="utf-8").splitlines():
+          if not line or line.lstrip().startswith("#"):
+            continue
+          if "=" not in line:
+            continue
+          name, value = line.split("=", 1)
+          if name.strip() == "OPENAI_API_KEY":
+            key = value.strip()
+            if key:
+              return key
+      except OSError:
+        return None
+    return None
+
+  def _call_openai(self, api_key: str, prompt: str) -> str:
+    try:
+      from openai import OpenAI  # type: ignore
+    except ImportError as exc:  # pragma: no cover - dependency missing
+      raise OpenAIInvocationError(
+        "OpenAI client library not installed. Run `pip install openai`."
+      ) from exc
+
+    client = OpenAI(api_key=api_key)
+    system_prompt = (
+      "You generate concise, descriptive titles (ten words or fewer) for coding sessions."
+    )
+    try:
+      response = client.responses.create(
+        model=self.model_name,
+        input=[
+          {"role": "system", "content": system_prompt},
+          {"role": "user", "content": prompt},
+        ],
+        max_output_tokens=self.max_output_tokens,
+      )
+    except Exception as exc:  # pragma: no cover - network errors
+      raise OpenAIInvocationError(f"OpenAI request failed: {exc}") from exc
+
+    text = ""
+    if hasattr(response, "output_text"):
+      text = response.output_text
+    else:
+      for item in getattr(response, "output", []):
+        for piece in getattr(item, "content", []):
+          value = getattr(piece, "text", None)
+          if value:
+            text += value
+    if not text:
+      raise OpenAIInvocationError("OpenAI did not return any text output.")
+    return text
 
 
-class CodexInvocationError(RuntimeError):
-  """Error raised when invoking Codex fails."""
+class OpenAIInvocationError(RuntimeError):
+  """Error raised when invoking the OpenAI API fails."""
 
 
 class ResumeSessionCommand(SessionCommand):

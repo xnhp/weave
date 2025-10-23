@@ -349,8 +349,14 @@ def test_find_title_session_command(monkeypatch):
 
       monkeypatch.setattr(
         session_commands.FindTitleCommand,
-        "_run_codex",
-        lambda self, prompt: new_title,
+        "_load_api_key",
+        lambda self: "test-api-key",
+      )
+
+      monkeypatch.setattr(
+        session_commands.FindTitleCommand,
+        "_call_openai",
+        lambda self, key, prompt: new_title,
       )
 
       saved: dict[str, str] = {}
