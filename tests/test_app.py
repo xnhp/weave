@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import yaml
 
-from textual.widgets import DataTable, Static
+from textual.widgets import DataTable, Static, Tree
 from textual.css.query import NoMatches
 
 from weave.app import ReloadCommandProvider, SessionCommandProvider, WeaveApp
@@ -17,11 +18,16 @@ import pytest
 from weave import sessions as weave_sessions
 import weave.config as weave_config
 import weave.screens.session_overview_screen as overview_module
-from weave.sessions import Session
-from weave.screens import SessionDetailScreen, SessionOverviewScreen
+from weave.sessions import Session, read_session_meta
+from weave.screens import (
+  SessionDetailScreen,
+  SessionOverviewScreen,
+  SessionTreeScreen,
+)
 from weave.components.session_detail import SessionMessagesTable
 from weave.components.session_table import SessionTable
 import weave.session_commands as session_commands
+import weave.screens.session_tree_screen as session_tree_screen
 
 
 async def _launch_and_interact() -> None:
@@ -51,7 +57,9 @@ async def _launch_and_interact() -> None:
 async def _wait_for_table(app: WeaveApp, pilot) -> DataTable:
   for _ in range(40):
     try:
-      return app.query_one(SessionTable)
+      screen = app.screen
+      if isinstance(screen, SessionOverviewScreen):
+        return screen.query_one(SessionTable)
     except NoMatches:
       await pilot.pause(0.05)
   raise AssertionError("Session table did not mount")
@@ -109,6 +117,90 @@ def _create_sample_session(root: Path) -> Path:
       handle.write(json.dumps(entry))
       handle.write("\n")
   return session_path
+
+
+def _user_message(timestamp: str, text: str) -> dict:
+  return {
+    "type": "response_item",
+    "timestamp": timestamp,
+    "payload": {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": text,
+        }
+      ],
+    },
+  }
+
+
+def _assistant_message(timestamp: str, text: str) -> dict:
+  return {
+    "type": "response_item",
+    "timestamp": timestamp,
+    "payload": {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": text,
+        }
+      ],
+    },
+  }
+
+
+def _create_branching_sessions(root: Path) -> list[Path]:
+  root.mkdir(parents=True, exist_ok=True)
+  base_time = "2025-02-01T12:00:00+00:00"
+  follow_up_time = "2025-02-01T12:05:00+00:00"
+  extra_time = "2025-02-01T12:10:00+00:00"
+
+  base_messages = [
+    _user_message(base_time, "Initial question"),
+    _assistant_message(follow_up_time, "Initial answer"),
+    _user_message(extra_time, "Follow up root"),
+  ]
+
+  branch_messages = [
+    _user_message(base_time, "Initial question"),
+    _assistant_message(follow_up_time, "Initial answer"),
+    _assistant_message("2025-02-01T12:15:00+00:00", "Branch divergence"),
+  ]
+
+  def _write(path: Path, session_id: str, timestamp: str, name: str, messages: list[dict]) -> Path:
+    meta_entry = {
+      "type": "session_meta",
+      "timestamp": timestamp,
+      "payload": {
+        "id": session_id,
+        "timestamp": timestamp,
+        "name": name,
+      },
+    }
+    content = "\n".join([json.dumps(meta_entry)] + [json.dumps(message) for message in messages]) + "\n"
+    path.write_text(content, encoding="utf-8")
+    os.utime(path, None)
+    return path
+
+  root_path = _write(
+    root / "root.jsonl",
+    "root-session",
+    base_time,
+    "Root",
+    base_messages,
+  )
+  branch_path = _write(
+    root / "branch.jsonl",
+    "branch-session",
+    "2025-02-01T12:20:00+00:00",
+    "Branch",
+    branch_messages,
+  )
+  return [root_path, branch_path]
 
 
 def test_app_initialises_and_handles_filter_input() -> None:
@@ -201,7 +293,9 @@ def test_session_detail_populates_on_first_entry() -> None:
       await pilot.press("enter")
       await pilot.pause(0.1)
 
-      table = app.query_one(SessionMessagesTable)
+      detail_screen = app.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      table = detail_screen.query_one(SessionMessagesTable)
       assert table.row_count > 0, "Session detail should populate on first entry"
 
   asyncio.run(scenario())
@@ -323,14 +417,18 @@ def test_message_filter_toggle_persists(monkeypatch, tmp_path):
       await app.action_reload_sessions(select_first=True)
       await pilot.press("enter")
       await pilot.pause(0.1)
-      table = app.query_one(SessionMessagesTable)
+      detail_screen = app.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      table = detail_screen.query_one(SessionMessagesTable)
       assert (
         table.row_count == 2
       ), "Default filter should show only role-bearing messages"
 
       await app.action_toggle_message_filter()
       await pilot.pause(0.1)
-      table = app.query_one(SessionMessagesTable)
+      detail_screen = app.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      table = detail_screen.query_one(SessionMessagesTable)
       assert table.row_count == 3, "All messages should be visible after toggle"
 
     assert config_path.exists(), "Filter toggle should persist configuration"
@@ -344,7 +442,9 @@ def test_message_filter_toggle_persists(monkeypatch, tmp_path):
       await app2.action_reload_sessions(select_first=True)
       await pilot2.press("enter")
       await pilot2.pause(0.1)
-      table = app2.query_one(SessionMessagesTable)
+      detail_screen = app2.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      table = detail_screen.query_one(SessionMessagesTable)
       assert table.row_count == 3, "Persisted filter should apply on startup"
 
   asyncio.run(scenario())
@@ -374,16 +474,22 @@ def test_message_formatting_toggle(monkeypatch, tmp_path):
       await app.action_reload_sessions(select_path=session_file)
       await pilot.press("enter")
       await pilot.pause(0.1)
-      table = app.query_one(SessionMessagesTable)
+      detail_screen = app.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      table = detail_screen.query_one(SessionMessagesTable)
       assert table.row_count == 2
-      detail = app.query_one("#message-content", Static)
-      initial = getattr(detail.renderable, "plain", str(detail.renderable))
+      detail = detail_screen.query_one("#message-content", Static)
+      detail_renderable = detail.render()
+      initial = getattr(detail_renderable, "plain", str(detail_renderable))
       assert initial.strip().startswith("{"), "Default should show raw JSON"
 
       await app.action_toggle_message_formatting()
       await pilot.pause(0.1)
-      detail = app.query_one("#message-content", Static)
-      formatted = getattr(detail.renderable, "plain", str(detail.renderable))
+      detail_screen = app.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      detail = detail_screen.query_one("#message-content", Static)
+      detail_renderable = detail.render()
+      formatted = getattr(detail_renderable, "plain", str(detail_renderable))
       assert (
         formatted.strip()
         == "YOu can remove keyboard shortcuts from the basic knowledge."
@@ -398,12 +504,62 @@ def test_message_formatting_toggle(monkeypatch, tmp_path):
       await app2.action_reload_sessions(select_path=session_file)
       await pilot2.press("enter")
       await pilot2.pause(0.1)
-      detail = app2.query_one("#message-content", Static)
-      formatted = getattr(detail.renderable, "plain", str(detail.renderable))
+      detail_screen = app2.screen
+      assert isinstance(detail_screen, SessionDetailScreen)
+      detail = detail_screen.query_one("#message-content", Static)
+      detail_renderable = detail.render()
+      formatted = getattr(detail_renderable, "plain", str(detail_renderable))
       assert (
         formatted.strip()
         == "YOu can remove keyboard shortcuts from the basic knowledge."
       ), "Formatting preference should persist across runs"
+
+  asyncio.run(scenario())
+
+
+def test_session_tree_screen_navigation(monkeypatch, tmp_path):
+  sessions_root = tmp_path / "sessions"
+  paths = _create_branching_sessions(sessions_root)
+  metas = [read_session_meta(path) for path in reversed(paths)]
+
+  monkeypatch.setattr(
+    weave_sessions,
+    "SESSIONS_ROOT",
+    sessions_root,
+    raising=False,
+  )
+  monkeypatch.setattr(
+    session_tree_screen,
+    "discover_sessions",
+    lambda: metas,
+    raising=False,
+  )
+
+  async def scenario() -> None:
+    app = WeaveApp()
+    async with app.run_test() as pilot:
+      await pilot.pause(0.1)
+      await app.action_show_session_tree()
+      await pilot.pause(0.1)
+      assert isinstance(app.screen, SessionTreeScreen)
+      tree_screen = app.screen
+      tree = tree_screen.query_one(Tree)
+      assert tree.cursor_node is not None
+      assert tree.cursor_node.data.meta.id == "root-session"
+
+      await pilot.press("l")
+      await pilot.pause(0.05)
+      assert tree.cursor_node is not None
+      assert tree.cursor_node.data.meta.id == "branch-session"
+
+      await pilot.press("h")
+      await pilot.pause(0.05)
+      assert tree.cursor_node is not None
+      assert tree.cursor_node.data.meta.id == "root-session"
+
+      await pilot.press("escape")
+      await pilot.pause(0.05)
+      assert isinstance(app.screen, SessionOverviewScreen)
 
   asyncio.run(scenario())
 

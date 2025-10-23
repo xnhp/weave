@@ -29,7 +29,11 @@ from .sessions import (
 )
 from .state import WeaveState
 from . import session_commands
-from .screens import SessionDetailScreen, SessionOverviewScreen
+from .screens import (
+  SessionDetailScreen,
+  SessionOverviewScreen,
+  SessionTreeScreen,
+)
 from .config import AppConfig, load_config, save_config
 
 
@@ -55,6 +59,31 @@ class ReloadCommandProvider(Provider):
       self.app.action_reload_sessions,
       help=self.COMMAND_HELP,
     )
+
+
+class NavigationCommandProvider(Provider):
+  """Expose navigation commands such as the session tree."""
+
+  COMMAND_TITLE = "Show session tree"
+  COMMAND_HELP = "Display all sessions as a branching hierarchy."
+
+  async def discover(self) -> Hits:
+    yield DiscoveryHit(
+      self.COMMAND_TITLE,
+      self.app.action_show_session_tree,
+      help=self.COMMAND_HELP,
+    )
+
+  async def search(self, query: str) -> Hits:
+    matcher = self.matcher(query)
+    score = matcher.match(self.COMMAND_TITLE)
+    if score > 0:
+      yield Hit(
+        score,
+        matcher.highlight(self.COMMAND_TITLE),
+        self.app.action_show_session_tree,
+        help=self.COMMAND_HELP,
+      )
 
 
 class ViewOptionsCommandProvider(Provider):
@@ -215,6 +244,7 @@ class WeaveApp(App[None]):
 
   COMMANDS = App.COMMANDS | {
     ReloadCommandProvider,
+    NavigationCommandProvider,
     SessionCommandProvider,
     ViewOptionsCommandProvider,
   }
@@ -228,12 +258,15 @@ class WeaveApp(App[None]):
     self._apply_legacy_session_names()
     self._overview_screen: Optional[SessionOverviewScreen] = None
     self._detail_screen: Optional[SessionDetailScreen] = None
+    self._tree_screen: Optional[SessionTreeScreen] = None
 
   async def on_mount(self) -> None:
     self._overview_screen = SessionOverviewScreen()
     self._detail_screen = SessionDetailScreen()
+    self._tree_screen = SessionTreeScreen()
     self.install_screen(self._overview_screen, "overview")
     self.install_screen(self._detail_screen, "detail")
+    self.install_screen(self._tree_screen, "trees")
     if self._detail_screen:
       self._detail_screen.set_filter_mode(self._config.message_filter)
       self._detail_screen.set_formatting(self._config.formatting_enabled())
@@ -253,6 +286,13 @@ class WeaveApp(App[None]):
       self._overview_screen.reload_sessions(
         select_first=select_first, select_path=select_path
       )
+
+  async def action_show_session_tree(self) -> None:
+    if not self._tree_screen:
+      return
+    if not isinstance(self.screen, SessionTreeScreen):
+      await self.push_screen("trees")
+    self._tree_screen.refresh_tree()
 
   async def action_open_detail(self) -> None:
     if not isinstance(self.screen, SessionOverviewScreen):
@@ -483,6 +523,8 @@ class WeaveApp(App[None]):
   async def action_back_or_quit(self) -> None:
     if isinstance(self.screen, SessionDetailScreen):
       await self.action_back_to_overview()
+    elif isinstance(self.screen, SessionTreeScreen):
+      await self.pop_screen()
     else:
       await self.action_quit_app()
 

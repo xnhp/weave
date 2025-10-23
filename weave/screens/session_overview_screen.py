@@ -30,6 +30,7 @@ class SessionOverviewScreen(Screen[None]):
     yield Footer()
 
   def on_show(self) -> None:
+    self.refresh_sessions_view()
     self.focus_table()
 
   def reload_sessions(
