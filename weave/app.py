@@ -224,6 +224,31 @@ class WeaveApp(App[None]):
   Static {
     background: transparent;
   }
+
+  Tree {
+    background: #1e1e2e;
+    color: #cdd6f4;
+    border: tall #313244;
+    scrollbar-color: #585b70;
+  }
+
+  Tree > .tree--guides {
+    color: #45475a;
+  }
+
+  Tree > .tree--guides-selected,
+  Tree > .tree--guides-hover {
+    color: #89b4fa;
+  }
+
+  Tree > .tree--cursor {
+    background: #45475a;
+    color: #f5e0dc;
+  }
+
+  Tree > .tree--highlight-line {
+    background: #313244;
+  }
   """
 
   BINDINGS = [
