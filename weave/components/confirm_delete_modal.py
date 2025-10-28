@@ -34,17 +34,17 @@ class ConfirmDeleteModal(ModalScreen[bool]):
       yield Button("Cancel", id="cancel", variant="primary")
       yield Button("Delete", id="confirm", variant="error")
 
-  async def action_confirm(self) -> None:
-    await self.dismiss(True)
+  def action_confirm(self) -> None:
+    self.dismiss(True)
 
-  async def action_cancel(self) -> None:
-    await self.dismiss(False)
+  def action_cancel(self) -> None:
+    self.dismiss(False)
 
-  async def on_button_pressed(self, event: Button.Pressed) -> None:
+  def on_button_pressed(self, event: Button.Pressed) -> None:
     if event.button.id == "confirm":
-      await self.action_confirm()
+      self.action_confirm()
     else:
-      await self.action_cancel()
+      self.action_cancel()
 
 
 __all__ = ["ConfirmDeleteModal"]
