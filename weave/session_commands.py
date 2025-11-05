@@ -158,12 +158,12 @@ class OpenAIInvocationError(RuntimeError):
 
 
 class ResumeSessionCommand(SessionCommand):
-  """Resume the current session via codex."""
+  """Resume the current session via the configured CLI tool."""
 
   def __init__(self) -> None:
     super().__init__(
       name="Resume session",
-      description="Resume the selected session in Codex.",
+      description="Resume the selected session in the configured CLI tool.",
     )
 
   async def run(self, app: "WeaveApp", session: Session) -> None:

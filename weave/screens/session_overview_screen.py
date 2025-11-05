@@ -37,7 +37,13 @@ class SessionOverviewScreen(Screen[None]):
   def reload_sessions(
     self, *, select_first: bool = False, select_path: Path | None = None
   ) -> None:
-    self._sessions = discover_sessions()
+    # Get sessions path from app's CLI tool
+    if hasattr(self.app, '_cli_tool') and self.app._cli_tool:  # type: ignore
+      sessions_path = self.app._cli_tool.get_sessions_path()  # type: ignore
+      self._sessions = discover_sessions(sessions_path)
+    else:
+      self._sessions = []
+      
     self.app.state.sync(meta.path for meta in self._sessions)
     active_paths = {meta.path for meta in self._sessions}
     self._name_cache = {

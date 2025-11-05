@@ -12,7 +12,7 @@ from typing import Iterable, Iterator, List, Optional
 import tempfile
 import uuid
 
-SESSIONS_ROOT = Path.home() / ".codex" / "sessions"
+DEFAULT_SESSIONS_ROOT = Path.home() / ".codex" / "sessions"
 INSTRUCTION_PREFIXES = ("<user_instructions>", "<environment_context>")
 
 
@@ -64,8 +64,11 @@ def _parse_timestamp(value: Optional[str]) -> Optional[datetime]:
     return None
 
 
-def discover_sessions(root: Path = SESSIONS_ROOT) -> List[SessionMeta]:
+def discover_sessions(root: Optional[Path] = None) -> List[SessionMeta]:
   """Return metadata for all session files below ``root`` sorted by recency."""
+  if root is None:
+    root = DEFAULT_SESSIONS_ROOT
+  
   if not root.exists():
     return []
 
@@ -267,17 +270,20 @@ def delete_session(path: Path) -> None:
 def branch_session(
   meta: SessionMeta,
   *,
-  root: Path = SESSIONS_ROOT,
+  root: Optional[Path] = None,
   max_line_index: Optional[int] = None,
 ) -> SessionMeta:
   """Duplicate a session file assigning a new identifier.
 
   Args:
     meta: Source session metadata.
-    root: Root directory for sessions.
+    root: Root directory for sessions. If None, uses the same directory as the source.
     max_line_index: Optional file line index (inclusive) to copy up to.
       ``None`` copies the entire file.
   """
+  if root is None:
+    root = meta.path.parent.parent.parent  # Go up from daily/monthly/yearly structure
+    
   new_id = str(uuid.uuid4())
   now = datetime.now(tz=timezone.utc)
   timestamp_str = now.strftime("%Y-%m-%dT%H-%M-%S")

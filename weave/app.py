@@ -16,6 +16,7 @@ from functools import partial
 from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
+from .cli_tools import CLITool, get_primary_cli_tool
 from .sessions import (
   Session,
   SessionItem,
@@ -42,7 +43,7 @@ class ReloadCommandProvider(Provider):
   """Command palette provider that exposes a reload command."""
 
   COMMAND_TITLE = "Reload sessions"
-  COMMAND_HELP = "Reload the list of Codex sessions from disk."
+  COMMAND_HELP = "Reload the list of sessions from disk."
 
   async def discover(self) -> Hits:
     yield DiscoveryHit(
@@ -281,12 +282,23 @@ class WeaveApp(App[None]):
     self._copy_buffer: List[SessionItem] = []
     self._state = WeaveState.load()
     self._config: AppConfig = load_config()
+    self._cli_tool: Optional[CLITool] = None
+    self._sessions: List[SessionMeta] = []
     self._apply_legacy_session_names()
     self._overview_screen: Optional[SessionOverviewScreen] = None
     self._detail_screen: Optional[SessionDetailScreen] = None
     self._tree_screen: Optional[SessionTreeScreen] = None
 
   async def on_mount(self) -> None:
+    # Initialize CLI tool
+    cli_preference = None if self._config.cli_tool == "auto" else self._config.cli_tool
+    self._cli_tool = get_primary_cli_tool(cli_preference)
+    
+    if not self._cli_tool:
+      self.notify("No supported CLI tool found (codex or copilot)", severity="error")
+    else:
+      self.notify(f"Using {self._cli_tool.info.display_name} CLI", severity="information")
+    
     self._overview_screen = SessionOverviewScreen()
     self._detail_screen = SessionDetailScreen()
     self._tree_screen = SessionTreeScreen()
@@ -357,15 +369,21 @@ class WeaveApp(App[None]):
     return self._detail_screen.get_selected_item()
 
   async def _resume_session(self, session: Session) -> None:
-    self.notify(f"Starting codex resume {session.meta.id}...")
+    if not self._cli_tool:
+      self.notify("No CLI tool available", severity="error")
+      return
+      
+    tool_name = self._cli_tool.info.display_name
+    self.notify(f"Starting {tool_name} resume {session.meta.id}...")
     try:
-      exit_code = await self._launch_codex_resume(session.meta.id)
+      exit_code = await self._launch_resume_command(session.meta.id)
     except FileNotFoundError:
-      self.notify("`codex` command not found.", severity="error")
+      tool_cmd = self._cli_tool.info.executable
+      self.notify(f"`{tool_cmd}` command not found.", severity="error")
       return
     severity = "information" if exit_code == 0 else "warning"
     self.notify(
-      f"codex resume exited with code {exit_code}.",
+      f"{tool_name} resume exited with code {exit_code}.",
       severity=severity,
     )
     await self.action_reload_sessions()
@@ -379,7 +397,12 @@ class WeaveApp(App[None]):
       self._detail_screen.clear()
 
   async def _branch_session(self, session: Session) -> None:
-    new_meta = branch_session(session.meta)
+    if not self._cli_tool:
+      self.notify("No CLI tool available", severity="error")
+      return
+      
+    sessions_path = self._cli_tool.get_sessions_path()
+    new_meta = branch_session(session.meta, root=sessions_path)
     self.notify(f"Branched session {session.meta.id} -> {new_meta.id}.")
     await self.action_reload_sessions(select_path=new_meta.path)
 
@@ -388,8 +411,14 @@ class WeaveApp(App[None]):
     if not selected_item:
       self.notify("Select a message to branch from.", severity="warning")
       return
+      
+    if not self._cli_tool:
+      self.notify("No CLI tool available", severity="error")
+      return
+      
+    sessions_path = self._cli_tool.get_sessions_path()
     new_meta = branch_session(
-      session.meta, max_line_index=selected_item.index
+      session.meta, root=sessions_path, max_line_index=selected_item.index
     )
     self.notify(
       f"Branched (partial) {session.meta.id} -> {new_meta.id}.",
@@ -433,9 +462,14 @@ class WeaveApp(App[None]):
       return
     await self._resume_session(session)
 
-  async def _launch_codex_resume(self, session_id: str) -> int:
+  async def _launch_resume_command(self, session_id: str) -> int:
+    if not self._cli_tool:
+      raise RuntimeError("No CLI tool available")
+    
+    resume_cmd = self._cli_tool.get_resume_command(session_id)
+    
     def run() -> int:
-      result = subprocess.run(["codex", "resume", session_id], check=False)
+      result = subprocess.run(resume_cmd, check=False)
       return result.returncode
 
     try:

@@ -236,7 +236,7 @@ def test_app_initialises_and_handles_filter_input() -> None:
 
 
 def test_session_name_roundtrip() -> None:
-  candidates = list(weave_sessions.SESSIONS_ROOT.rglob("*.jsonl"))
+  candidates = list(weave_sessions.DEFAULT_SESSIONS_ROOT.rglob("*.jsonl"))
   if not candidates:
     pytest.skip("No sessions available to validate session names.")
   target = candidates[0]
@@ -370,14 +370,14 @@ def test_find_title_session_command(monkeypatch, tmp_path):
 
   monkeypatch.setattr(
     weave_sessions,
-    "SESSIONS_ROOT",
+    "DEFAULT_SESSIONS_ROOT",
     sessions_root,
     raising=False,
   )
   monkeypatch.setattr(
     overview_module,
     "discover_sessions",
-    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    lambda root=None: weave_sessions.discover_sessions(root=sessions_root),
     raising=False,
   )
 
@@ -473,7 +473,7 @@ def test_message_filter_toggle_persists(monkeypatch, tmp_path):
   _create_sample_session(sessions_root)
   monkeypatch.setattr(
     weave_sessions,
-    "SESSIONS_ROOT",
+    "DEFAULT_SESSIONS_ROOT",
     sessions_root,
     raising=False,
   )
@@ -482,7 +482,7 @@ def test_message_filter_toggle_persists(monkeypatch, tmp_path):
   monkeypatch.setattr(
     overview_module,
     "discover_sessions",
-    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    lambda root=None: weave_sessions.discover_sessions(root=sessions_root),
     raising=False,
   )
 
@@ -530,7 +530,7 @@ def test_message_formatting_toggle(monkeypatch, tmp_path):
   session_file = _create_sample_session(sessions_root)
   monkeypatch.setattr(
     weave_sessions,
-    "SESSIONS_ROOT",
+    "DEFAULT_SESSIONS_ROOT",
     sessions_root,
     raising=False,
   )
@@ -539,7 +539,7 @@ def test_message_formatting_toggle(monkeypatch, tmp_path):
   monkeypatch.setattr(
     overview_module,
     "discover_sessions",
-    lambda: weave_sessions.discover_sessions(root=sessions_root),
+    lambda root=None: weave_sessions.discover_sessions(root=sessions_root),
     raising=False,
   )
 
@@ -600,14 +600,14 @@ def test_session_tree_screen_navigation(monkeypatch, tmp_path):
 
   monkeypatch.setattr(
     weave_sessions,
-    "SESSIONS_ROOT",
+    "DEFAULT_SESSIONS_ROOT",
     sessions_root,
     raising=False,
   )
   monkeypatch.setattr(
     session_tree_screen,
     "discover_sessions",
-    lambda: metas,
+    lambda root=None: metas,
     raising=False,
   )
 

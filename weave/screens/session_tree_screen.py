@@ -33,10 +33,17 @@ class SessionTreeScreen(Screen[None]):
 
   def __init__(self, provider: Optional[SessionProvider] = None) -> None:
     super().__init__()
-    self._provider = provider or (lambda: discover_sessions())
+    self._provider = provider or self._default_session_provider
     self._pending_forest: Optional[list[SessionTreeNode]] = None
     self._pending_selected_path: Optional[Path] = None
     self._node_index: Dict[Path, TextualTreeNode[SessionTreeNode]] = {}
+
+  def _default_session_provider(self) -> List[SessionMeta]:
+    """Default session provider that uses the app's CLI tool."""
+    if hasattr(self.app, '_cli_tool') and self.app._cli_tool:  # type: ignore
+      sessions_path = self.app._cli_tool.get_sessions_path()  # type: ignore
+      return discover_sessions(sessions_path)
+    return []
 
   def compose(self) -> ComposeResult:
     tree: Tree[SessionTreeNode] = Tree("Sessions", id="session-tree")

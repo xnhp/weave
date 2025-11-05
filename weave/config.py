@@ -13,6 +13,8 @@ WEAVE_PACKAGE_ROOT = Path(__file__).resolve().parent
 CONFIG_FILE = WEAVE_PACKAGE_ROOT / "config.yaml"
 VALID_FILTER_MODES = {"all", "default"}
 DEFAULT_FILTER_MODE = "default"
+VALID_CLI_TOOLS = {"auto", "codex", "copilot"}
+DEFAULT_CLI_TOOL = "auto"
 
 
 @dataclass
@@ -21,11 +23,13 @@ class AppConfig:
 
   message_filter: str = DEFAULT_FILTER_MODE
   message_formatting: str = "off"
+  cli_tool: str = DEFAULT_CLI_TOOL
 
   def as_dict(self) -> Dict[str, Any]:
     return {
       "message_filter": self.message_filter,
       "message_formatting": self.message_formatting,
+      "cli_tool": self.cli_tool,
     }
 
   def set_filter_mode(self, mode: str) -> None:
@@ -47,6 +51,11 @@ class AppConfig:
     new_state = "off" if self.message_formatting == "on" else "on"
     self.set_formatting(new_state)
     return new_state
+
+  def set_cli_tool(self, tool: str) -> None:
+    if tool not in VALID_CLI_TOOLS:
+      raise ValueError(f"Unsupported CLI tool: {tool}")
+    self.cli_tool = tool
 
   def formatting_enabled(self) -> bool:
     return self.message_formatting == "on"
@@ -73,9 +82,14 @@ def load_config() -> AppConfig:
   if message_formatting not in {"on", "off"}:
     message_formatting = "off"
 
+  cli_tool = data.get("cli_tool")
+  if cli_tool not in VALID_CLI_TOOLS:
+    cli_tool = DEFAULT_CLI_TOOL
+
   return AppConfig(
     message_filter=message_filter,
     message_formatting=message_formatting,
+    cli_tool=cli_tool,
   )
 
 
@@ -95,7 +109,9 @@ __all__ = [
   "AppConfig",
   "CONFIG_FILE",
   "DEFAULT_FILTER_MODE",
+  "DEFAULT_CLI_TOOL",
   "VALID_FILTER_MODES",
+  "VALID_CLI_TOOLS",
   "load_config",
   "save_config",
 ]
