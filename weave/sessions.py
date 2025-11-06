@@ -421,6 +421,111 @@ def set_session_name(path: Path, name: str) -> Optional[str]:
   return stored
 
 
+def delete_message_by_index(path: Path, message_index: int) -> bool:
+  """Delete a single message from a session file by its index.
+  
+  Args:
+    path: Path to the session file
+    message_index: Zero-based index of the message to delete
+    
+  Returns:
+    True if the message was deleted, False if index was invalid
+  """
+  with path.open("r", encoding="utf-8") as handle:
+    lines = handle.readlines()
+  
+  if not lines or message_index < 0 or message_index >= len(lines):
+    return False
+  
+  # Remove the line at the specified index
+  lines.pop(message_index)
+  
+  # Write back atomically
+  with tempfile.NamedTemporaryFile(
+    "w", encoding="utf-8", delete=False, dir=str(path.parent)
+  ) as temp_handle:
+    temp_handle.writelines(lines)
+    temp_name = temp_handle.name
+  
+  os.replace(temp_name, path)
+  path.touch()
+  return True
+
+
+def delete_messages_by_indices(path: Path, indices: List[int]) -> int:
+  """Delete multiple messages from a session file by their indices.
+  
+  Args:
+    path: Path to the session file
+    indices: List of zero-based indices to delete (will be sorted internally)
+    
+  Returns:
+    Number of messages actually deleted
+  """
+  with path.open("r", encoding="utf-8") as handle:
+    lines = handle.readlines()
+  
+  if not lines:
+    return 0
+  
+  # Sort indices in descending order to avoid index shifting issues
+  valid_indices = sorted([i for i in indices if 0 <= i < len(lines)], reverse=True)
+  
+  if not valid_indices:
+    return 0
+  
+  # Remove lines in reverse order
+  for index in valid_indices:
+    lines.pop(index)
+  
+  # Write back atomically
+  with tempfile.NamedTemporaryFile(
+    "w", encoding="utf-8", delete=False, dir=str(path.parent)
+  ) as temp_handle:
+    temp_handle.writelines(lines)
+    temp_name = temp_handle.name
+  
+  os.replace(temp_name, path)
+  path.touch()
+  return len(valid_indices)
+
+
+def delete_messages_from_index(path: Path, from_index: int) -> int:
+  """Delete all messages from a specified index to the end of the session.
+  
+  Args:
+    path: Path to the session file
+    from_index: Zero-based index to start deletion from (inclusive)
+    
+  Returns:
+    Number of messages deleted
+  """
+  with path.open("r", encoding="utf-8") as handle:
+    lines = handle.readlines()
+  
+  if not lines or from_index < 0 or from_index >= len(lines):
+    return 0
+  
+  original_count = len(lines)
+  # Keep only lines before the from_index
+  lines = lines[:from_index]
+  deleted_count = original_count - len(lines)
+  
+  if deleted_count == 0:
+    return 0
+  
+  # Write back atomically
+  with tempfile.NamedTemporaryFile(
+    "w", encoding="utf-8", delete=False, dir=str(path.parent)
+  ) as temp_handle:
+    temp_handle.writelines(lines)
+    temp_name = temp_handle.name
+  
+  os.replace(temp_name, path)
+  path.touch()
+  return deleted_count
+
+
 def iter_session_lines(path: Path) -> Iterator[str]:
   """Yield raw lines from a session file."""
   with path.open("r", encoding="utf-8") as handle:

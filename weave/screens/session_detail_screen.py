@@ -9,8 +9,8 @@ from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer
 
-from ..components import SessionDetail
-from ..sessions import Session
+from ..components import SessionDetail, DeleteMessageModal
+from ..sessions import Session, delete_message_by_index, delete_messages_from_index
 
 
 class SessionDetailScreen(Screen[None]):
@@ -19,6 +19,8 @@ class SessionDetailScreen(Screen[None]):
   BINDINGS = [
     Binding("escape", "back", "Back"),
     Binding("q", "back", "Back"),
+    Binding("delete", "delete_message", "Delete Message"),
+    Binding("shift+delete", "delete_from_here", "Delete From Here"),
   ]
 
   def __init__(self) -> None:
@@ -116,3 +118,67 @@ class SessionDetailScreen(Screen[None]):
     if self._pending_formatting is not None:
       view.set_formatting(self._pending_formatting)
       self._pending_formatting = None
+
+  async def action_delete_message(self) -> None:
+    """Delete the currently selected message."""
+    if not self._current_session:
+      return
+    
+    selected_item = self.get_selected_item()
+    if not selected_item:
+      self.app.notify("No message selected", severity="warning")
+      return
+    
+    # Show confirmation modal
+    modal = DeleteMessageModal(self._current_session, selected_item, delete_mode="single")
+    confirmed = await self.app.push_screen_wait(modal)
+    
+    if confirmed:
+      success = delete_message_by_index(self._current_session.meta.path, selected_item.index)
+      if success:
+        self.app.notify(f"Deleted message #{selected_item.index + 1}", severity="information")
+        # Reload the session to reflect changes
+        await self._reload_current_session()
+      else:
+        self.app.notify("Failed to delete message", severity="error")
+
+  async def action_delete_from_here(self) -> None:
+    """Delete the currently selected message and all messages after it."""
+    if not self._current_session:
+      return
+    
+    selected_item = self.get_selected_item()
+    if not selected_item:
+      self.app.notify("No message selected", severity="warning")
+      return
+    
+    # Show confirmation modal
+    modal = DeleteMessageModal(self._current_session, selected_item, delete_mode="from_here")
+    confirmed = await self.app.push_screen_wait(modal)
+    
+    if confirmed:
+      deleted_count = delete_messages_from_index(self._current_session.meta.path, selected_item.index)
+      if deleted_count > 0:
+        self.app.notify(f"Deleted {deleted_count} messages", severity="information")
+        # Reload the session to reflect changes
+        await self._reload_current_session()
+      else:
+        self.app.notify("No messages were deleted", severity="warning")
+
+  async def _reload_current_session(self) -> None:
+    """Reload the current session from disk to reflect changes."""
+    if not self._current_session:
+      return
+    
+    # Trigger a reload in the main app
+    await self.app.action_reload_sessions()
+    
+    # Re-open the same session if it still exists
+    try:
+      from ..sessions import load_session
+      updated_session = load_session(self._current_session.meta.path)
+      self.set_session(updated_session, self._current_name)
+    except (OSError, ValueError):
+      # Session file might have been corrupted or deleted
+      self.app.notify("Session file no longer accessible", severity="error")
+      await self.action_back()

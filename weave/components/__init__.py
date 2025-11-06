@@ -5,6 +5,7 @@ from .session_messages_table import SessionMessagesTable
 from .session_table import SessionTable
 from .weave_table import WeaveDataTable
 from .confirm_delete_modal import ConfirmDeleteModal
+from .delete_message_modal import DeleteMessageModal
 
 __all__ = [
   "SessionDetail",
@@ -12,4 +13,5 @@ __all__ = [
   "SessionTable",
   "WeaveDataTable",
   "ConfirmDeleteModal",
+  "DeleteMessageModal",
 ]

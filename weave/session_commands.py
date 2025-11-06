@@ -259,6 +259,40 @@ class UnpinSessionCommand(SessionCommand):
     await app._unpin_session(session)
 
 
+class DeleteMessageCommand(SessionCommand):
+  """Delete the currently selected message."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Delete message",
+      description="Delete the currently selected message from the session.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    # Delegate to the detail screen's action
+    if hasattr(app.screen, 'action_delete_message'):
+      await app.screen.action_delete_message()
+    else:
+      app.notify("Message deletion not available in this view", severity="warning")
+
+
+class DeleteFromHereCommand(SessionCommand):
+  """Delete messages from the selected message to the end."""
+
+  def __init__(self) -> None:
+    super().__init__(
+      name="Delete from here",
+      description="Delete the selected message and all messages after it.",
+    )
+
+  async def run(self, app: "WeaveApp", session: Session) -> None:
+    # Delegate to the detail screen's action
+    if hasattr(app.screen, 'action_delete_from_here'):
+      await app.screen.action_delete_from_here()
+    else:
+      app.notify("Message deletion not available in this view", severity="warning")
+
+
 COMMAND_LIST: List[SessionCommand] = [
   FindTitleCommand(),
   ResumeSessionCommand(),
@@ -268,6 +302,8 @@ COMMAND_LIST: List[SessionCommand] = [
   EditDescriptionCommand(),
   PinSessionCommand(),
   UnpinSessionCommand(),
+  DeleteMessageCommand(),
+  DeleteFromHereCommand(),
 ]
 
 SESSION_COMMANDS: Dict[str, SessionCommand] = {
