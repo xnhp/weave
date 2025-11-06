@@ -91,16 +91,33 @@ def read_session_meta(path: Path) -> SessionMeta:
     if not first_line:
       raise ValueError(f"session file {path} is empty")
     first_entry = json.loads(first_line)
-    payload = (
-      first_entry.get("payload", {})
-      if isinstance(first_entry, dict)
-      else {}
-    )
-    session_id = str(payload.get("id") or path.stem.split("-")[-1])
-    started_at = _parse_timestamp(payload.get("timestamp")) or _parse_timestamp(
-      first_entry.get("timestamp")
-    ) or datetime.fromtimestamp(path.stat().st_ctime, tz=timezone.utc)
-    raw_name = payload.get("name")
+    
+    # Handle both Codex (payload) and Copilot (data) formats
+    payload = {}
+    if isinstance(first_entry, dict):
+      payload = first_entry.get("payload", {})
+      if not payload:
+        payload = first_entry.get("data", {})
+    
+    # For Copilot format, extract session ID from data
+    session_id = None
+    if isinstance(payload, dict):
+      session_id = payload.get("id") or payload.get("sessionId")
+    
+    # Fallback to path-based ID extraction
+    if not session_id:
+      session_id = str(path.stem.split("-")[-1] if "-" in path.stem else path.stem)
+    
+    session_id = str(session_id)
+    
+    # Extract timestamps
+    started_at = _parse_timestamp(payload.get("timestamp") if isinstance(payload, dict) else None) or \
+                 _parse_timestamp(payload.get("startTime") if isinstance(payload, dict) else None) or \
+                 _parse_timestamp(first_entry.get("timestamp")) or \
+                 datetime.fromtimestamp(path.stat().st_ctime, tz=timezone.utc)
+    
+    # Extract session name
+    raw_name = payload.get("name") if isinstance(payload, dict) else None
     session_name = str(raw_name).strip() if isinstance(raw_name, str) else None
     if session_name == "":
       session_name = None
@@ -140,8 +157,27 @@ def load_session(path: Path) -> Session:
       entry = json.loads(line)
       if entry.get("type") == "session_meta":
         continue
+      
+      # Handle both Codex (payload) and Copilot (data) formats
       payload = entry.get("payload", {})
-      role = payload.get("role") if isinstance(payload, dict) else None
+      if not payload:
+        payload = entry.get("data", {})
+      
+      # Determine role from different formats
+      role = None
+      if isinstance(payload, dict):
+        role = payload.get("role")  # Codex format
+      
+      # For Copilot format, derive role from message type
+      if not role:
+        entry_type = entry.get("type", "")
+        if entry_type.startswith("user"):
+          role = "user"
+        elif entry_type.startswith("assistant"):
+          role = "assistant"
+        elif entry_type.startswith("system"):
+          role = "system"
+      
       timestamp = _parse_timestamp(entry.get("timestamp"))
       summary = _summarize_payload(payload)
       items.append(
@@ -166,7 +202,12 @@ def _summarize_payload(payload: dict) -> str:
 
   text_parts: List[str] = []
   content = payload.get("content")
-  if isinstance(content, list):
+  
+  # Handle Copilot format (content is directly a string)
+  if isinstance(content, str):
+    text_parts.append(content)
+  # Handle Codex format (content is a list of objects)
+  elif isinstance(content, list):
     for item in content:
       if isinstance(item, dict) and item.get("type") == "input_text":
         text = item.get("text")
@@ -176,12 +217,11 @@ def _summarize_payload(payload: dict) -> str:
         text = item.get("text")
         if text:
           text_parts.append(str(text))
-  elif isinstance(content, str):
-    text_parts.append(content)
 
   if text_parts:
     preview = " ".join(text_parts).splitlines()
-    return preview[0][:120]
+    if preview:  # Check if preview is not empty
+      return preview[0][:120]
 
   name = payload.get("name")
   if name:
@@ -192,14 +232,16 @@ def _summarize_payload(payload: dict) -> str:
 
 def _iter_payload_text(payload: dict) -> Iterator[str]:
   content = payload.get("content")
-  if isinstance(content, list):
+  # Handle Copilot format (content is directly a string)
+  if isinstance(content, str):
+    yield content
+  # Handle Codex format (content is a list of objects)  
+  elif isinstance(content, list):
     for item in content:
       if isinstance(item, dict):
         text = item.get("text")
         if isinstance(text, str):
           yield text
-  elif isinstance(content, str):
-    yield content
 
 
 def is_instruction_payload(payload: dict) -> bool:
@@ -229,11 +271,29 @@ def first_user_message_text(path: Path, mtime: float) -> Optional[str]:
           continue
         if entry.get("type") == "session_meta":
           continue
+        
+        # Handle both Codex (payload) and Copilot (data) formats
         payload = entry.get("payload", {})
+        if not payload:
+          payload = entry.get("data", {})
+        
         if not isinstance(payload, dict):
           continue
-        if payload.get("role") != "user":
+        
+        # Determine if this is a user message
+        is_user_message = False
+        role = payload.get("role")
+        if role == "user":
+          is_user_message = True
+        elif not role:
+          # For Copilot format, check message type
+          entry_type = entry.get("type", "")
+          if entry_type.startswith("user"):
+            is_user_message = True
+        
+        if not is_user_message:
           continue
+          
         if is_instruction_payload(payload):
           continue
         texts = [part.strip() for part in _iter_payload_text(payload) if isinstance(part, str) and part.strip()]
