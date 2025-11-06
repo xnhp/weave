@@ -145,5 +145,5 @@ def test_copilot_session_detail_view_parsing():
 
 if __name__ == "__main__":
     test_copilot_session_parsing()
-    test_copilot_session_detail_view_pilot()
+    test_copilot_session_detail_view_parsing()
     print("All Copilot CLI session tests passed!")
