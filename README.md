@@ -55,6 +55,14 @@ weave
 - `y` copies the selected message into an internal buffer.
 - `p` appends the buffered message to the active session.
 
+### Message Deletion (Detail View)
+
+When viewing session details:
+- `Del` deletes the currently selected message after confirmation.
+- `Shift+Del` deletes the selected message and all messages after it.
+- Both operations require confirmation and cannot be undone.
+- Session metadata is preserved during deletion operations.
+
 ### Message panel
 
 Once a session is selected the right-hand panel lists its messages. Selecting a
