@@ -360,6 +360,8 @@ def branch_session(
         break
       if line_number == 0:
         entry = json.loads(line)
+        
+        # Handle Codex format (payload field)
         payload = entry.get("payload", {}) if isinstance(entry, dict) else {}
         if isinstance(entry, dict):
           entry["timestamp"] = now.isoformat()
@@ -367,6 +369,13 @@ def branch_session(
           payload["timestamp"] = now.isoformat()
           payload["id"] = new_id
         entry["payload"] = payload
+        
+        # Handle Copilot format (data field)
+        data = entry.get("data", {}) if isinstance(entry, dict) else {}
+        if isinstance(data, dict) and "sessionId" in data:
+          data["sessionId"] = new_id
+          entry["data"] = data
+        
         target.write(json.dumps(entry, ensure_ascii=False) + "\n")
       else:
         target.write(line)
